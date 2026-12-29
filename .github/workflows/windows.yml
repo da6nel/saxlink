@@ -99,6 +99,20 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      # die Bilder der Probe-Installation, immer nur die letzten, im Zweig "bau-bilder"
+      - name: Bilder ablegen
+        shell: pwsh
+        run: |
+          git worktree add --detach --no-checkout ..\bilderzweig
+          Copy-Item bilder\*.png ..\bilderzweig
+          Set-Location ..\bilderzweig
+          git checkout --orphan bau-bilder
+          git rm -r --cached -q . 2>$null
+          git add -f *.png
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Bilder zu $env:GITHUB_SHA"
+          git push -f origin bau-bilder
+          exit $LASTEXITCODE
+
       - name: Testversion ablegen
         shell: pwsh
         env:
