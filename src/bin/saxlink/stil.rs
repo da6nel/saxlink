@@ -1,0 +1,245 @@
+// SaxLink © 2026 Daniel Gappel, DA6NEL. Lizenz: GPL v3 oder später.
+//! Aussehen: Farben, Schriften und die kleinen Bausteine, aus denen die Fenster bestehen.
+
+use gtk::prelude::*;
+use std::cell::Cell;
+use std::rc::Rc;
+
+pub const AKZENT: (f64, f64, f64) = (0.043, 0.478, 0.612);
+pub const SENDEN: (f64, f64, f64) = (0.788, 0.282, 0.102);
+pub const GRAU: (f64, f64, f64) = (0.78, 0.78, 0.80);
+
+const CSS: &str = r#"
+window, .weiss { background-color: #ffffff; color: #1d1d1f; }
+window { font-family: "Segoe UI Variable Text", "Segoe UI", "Inter", "Ubuntu", "Noto Sans", sans-serif, "LogBeamLink Flags"; font-size: 14px; }
+headerbar { background: #f5f5f7; border-bottom: 1px solid #e3e3e8; box-shadow: none; min-height: 50px; padding: 0 10px; color: #1d1d1f; }
+.mono { font-family: "DA6NEL Mono", "Cascadia Mono", "Consolas", monospace, "LogBeamLink Flags"; }
+.programm { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 21px; font-weight: 400; }
+.leise { color: #6e6e73; }
+.klein { font-size: 12px; }
+.ueberschrift { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: #6e6e73; }
+.titel { font-size: 20px; font-weight: 600; letter-spacing: 0.4px; }
+.punkt { min-width: 7px; min-height: 7px; border-radius: 4px; background-color: #b8b8bf; }
+.punkt.an { background-color: #0b7a9c; }
+.punkt.fehler { background-color: #c9481a; }
+
+button { background-image: none; background-color: #e6e6eb; border: none; box-shadow: none; outline-offset: 2px; border-radius: 9px; color: #1d1d1f; font-size: 12px; font-weight: 500; letter-spacing: 0.3px; min-height: 22px; padding: 5px 14px; text-shadow: none; }
+button:hover { background-color: #dcdce2; }
+button:active, button:checked { background-color: #d2d2d9; }
+button:disabled { color: #a0a0a6; background-color: #efeff2; }
+button.an, button.suggested-action { background-color: #0b7a9c; color: #ffffff; }
+button.an:hover, button.suggested-action:hover { background-color: #096a88; }
+button.rund { min-width: 24px; min-height: 24px; padding: 5px; }
+windowcontrols button { background-color: transparent; min-width: 26px; min-height: 26px; padding: 4px; }
+windowcontrols button:hover { background-color: #e0e0e5; }
+
+.segmente { background-color: #e6e6eb; border-radius: 9px; padding: 2px; }
+.segmente button { background-color: transparent; border-radius: 7px; font-size: 11px; min-height: 18px; padding: 5px 12px; }
+.segmente.eng button { padding: 5px 4px; }
+.segmente button:hover { background-color: #dcdce2; }
+.segmente button:checked { background-color: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.16); }
+.filter button { border-radius: 14px; background-color: #ececf0; font-size: 11px; padding: 4px 9px; min-height: 18px; }
+.filter button:checked { background-color: #1d1d1f; color: #ffffff; }
+.reiter button { background-color: transparent; border-radius: 0; border-bottom: 2px solid transparent; padding: 4px 2px; font-size: 11px; font-weight: 600; color: #6e6e73; }
+.reiter button:checked { border-bottom-color: #0b7a9c; color: #1d1d1f; }
+
+.leiste { background-color: #f9f9fb; }
+.leiste.links { border-right: 1px solid #e3e3e8; }
+.leiste.rechts { border-left: 1px solid #e3e3e8; }
+entry { background-color: #ffffff; border: 1px solid #d6d6dc; border-radius: 9px; box-shadow: none; min-height: 32px; padding: 0 10px; outline: none; }
+entry:focus-within { border-color: #0b7a9c; box-shadow: inset 0 0 0 1px #0b7a9c; }
+entry.suche { background-color: #e9e9ee; border-color: transparent; }
+entry.schlicht, passwordentry.schlicht, .schlicht.password { background-color: transparent; border-color: transparent; }
+spinbutton { background-color: #ffffff; border: 1px solid #d6d6dc; border-radius: 9px; }
+spinbutton button { background-color: transparent; border-radius: 0; }
+
+listview, list { background-color: transparent; }
+listview row { padding: 1px 0; border-radius: 10px; background-color: transparent; outline: none; }
+listview row:hover, listview row:selected { background-color: transparent; }
+.station { padding: 6px 4px 6px 12px; border-radius: 10px; min-height: 40px; }
+row:hover .station { background-color: #ececf0; }
+.station .ruf { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 16px; }
+.station .ort { font-size: 13px; color: #6e6e73; }
+.station .lage { font-size: 12px; color: #6e6e73; }
+.station .lage.besetzt { color: #a8420f; }
+.station button { background-color: transparent; color: #b8b8bf; padding: 2px 6px; font-size: 15px; }
+.station button.stern { color: #0b7a9c; }
+.station.verbunden, row:hover .station.verbunden { background-color: #0b7a9c; }
+.station.verbunden label, .station.verbunden button { color: #ffffff; }
+
+.lage-text { font-size: 13px; font-weight: 500; color: #0b6f8f; }
+.lage-text.senden { color: #b23e14; }
+.lage-text.aus { color: #6e6e73; }
+.gross { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 46px; font-weight: 300; }
+.gross.schmal { font-size: 32px; }
+.sprechen-text { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 25px; letter-spacing: 1.2px; color: #ffffff; }
+.sprechen-hinweis { font-size: 13px; color: #ffffff; }
+.sprechen-aus { color: #6e6e73; }
+.kreis { border-radius: 24px; min-width: 38px; min-height: 38px; padding: 5px; background-color: #ececf0; }
+.kreis.an { background-color: #0b7a9c; color: #ffffff; }
+.kreis.rot { background-color: #c9481a; color: #ffffff; }
+.kreistext { font-size: 11px; font-weight: 500; letter-spacing: 0.3px; }
+.hinweis { font-size: 13px; color: #6e6e73; }
+
+.karte { background-color: #ffffff; border: 1px solid #ebebef; border-radius: 14px; padding: 12px 14px; }
+.gruppe { background-color: #ffffff; border-radius: 12px; }
+.gruppe .zeile { min-height: 38px; padding: 6px 16px; }
+.gruppe .zeile + .zeile, .gruppe .zeile.folgt { border-top: 1px solid #ececf0; }
+.einstellungen { background-color: #f5f5f7; }
+.einstellungen .seite { background-color: #ebebf0; padding: 20px 12px; }
+.einstellungen .seite button { background-color: transparent; font-size: 14px; font-weight: 400; letter-spacing: 0; padding: 7px 12px; border-radius: 8px; }
+.einstellungen .seite button:hover { background-color: #dedee4; }
+.einstellungen .seite button:checked { background-color: #0b7a9c; color: #ffffff; }
+.fehlertext, .error { color: #b3261e; }
+
+scale { padding: 0; margin: 0; }
+scale.horizontal { min-height: 24px; }
+scale.vertical { min-width: 24px; }
+scale trough { background-color: #dcdce1; border: none; border-radius: 2px; min-height: 3px; min-width: 3px; box-shadow: none; outline: none; }
+scale.horizontal trough { margin: 0 9px; }
+scale.vertical trough { margin: 8px 0; }
+scale highlight { background-color: transparent; background-image: none; border: none; min-height: 3px; min-width: 3px; }
+scale.voll highlight { background-color: #0b7a9c; }
+scale slider { background-image: none; background-color: #ffffff; border: none; border-radius: 10px; min-width: 16px; min-height: 16px; margin: -7px; box-shadow: 0 0 0 1px rgba(0,0,0,0.13), 0 1px 3px rgba(0,0,0,0.2); outline: none; }
+
+.blase { padding: 8px 14px; border-radius: 18px; background-color: #e9e9ee; }
+.blase.ich { background-color: #0b7a9c; color: #ffffff; }
+switch { border: none; background-color: #d6d6dc; }
+switch:checked { background-color: #0b7a9c; background-image: none; }
+checkbutton check:checked, checkbutton radio:checked { background-color: #0b7a9c; background-image: none; border-color: #0b7a9c; color: #ffffff; }
+.boxed-list, frame { border: 1px solid #ebebef; border-radius: 12px; background-color: #ffffff; }
+.boxed-list > row + row { border-top: 1px solid #ececf0; }
+.dim-label { color: #6e6e73; opacity: 1; }
+.heading { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: #6e6e73; }
+popover contents { background-color: #ffffff; border-radius: 12px; border: 1px solid #dcdce1; padding: 6px; }
+popover button { background-color: transparent; font-weight: 400; font-size: 14px; letter-spacing: 0; }
+dropdown > button { background-color: #f0f0f3; font-weight: 400; font-size: 13px; letter-spacing: 0; }
+.zeile-log { padding: 8px 14px; }
+"#;
+
+pub fn anwenden() {
+    if let Some(s) = gtk::Settings::default() {
+        s.set_gtk_application_prefer_dark_theme(false);
+        // Ein dunkles Windows-Thema würde sonst Teile der Steuerelemente umfärben
+        s.set_gtk_theme_name(Some("Default"));
+    }
+    let p = gtk::CssProvider::new();
+    p.load_from_string(CSS);
+    if let Some(d) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER);
+    }
+}
+
+pub fn klasse(w: &impl IsA<gtk::Widget>, name: &str, an: bool) {
+    if an != w.has_css_class(name) {
+        if an { w.add_css_class(name) } else { w.remove_css_class(name) }
+    }
+}
+
+/// Setzt den Text nur, wenn er sich ändert.
+pub fn text(l: &gtk::Label, t: &str) {
+    if l.text() != t {
+        l.set_text(t);
+    }
+}
+
+pub fn senkrecht(abstand: i32) -> gtk::Box {
+    gtk::Box::new(gtk::Orientation::Vertical, abstand)
+}
+
+pub fn waagrecht(abstand: i32) -> gtk::Box {
+    gtk::Box::new(gtk::Orientation::Horizontal, abstand)
+}
+
+pub fn rand(w: &impl IsA<gtk::Widget>, oben: i32, seite: i32, unten: i32) {
+    w.set_margin_top(oben);
+    w.set_margin_bottom(unten);
+    w.set_margin_start(seite);
+    w.set_margin_end(seite);
+}
+
+pub fn label(t: &str, klassen: &[&str]) -> gtk::Label {
+    let l = gtk::Label::new(Some(t));
+    l.set_xalign(0.0);
+    klassen.iter().for_each(|k| l.add_css_class(k));
+    l
+}
+
+/// Eine Gruppe von Knöpfen, von denen immer genau einer gewählt ist.
+#[derive(Clone)]
+pub struct Wahl {
+    pub kasten: gtk::Box,
+    knoepfe: Vec<gtk::ToggleButton>,
+    still: Rc<Cell<bool>>,
+}
+
+impl Wahl {
+    pub fn neu(klasse: &str, namen: &[&str], gewaehlt: Option<usize>, geaendert: impl Fn(usize) + 'static) -> Wahl {
+        let kasten = waagrecht(if klasse == "filter" { 4 } else if klasse == "reiter" { 22 } else { 0 });
+        klasse.split(' ').for_each(|k| kasten.add_css_class(k));
+        let still = Rc::new(Cell::new(false));
+        let geaendert = Rc::new(geaendert);
+        let knoepfe: Vec<gtk::ToggleButton> = namen.iter().map(|n| gtk::ToggleButton::with_label(n)).collect();
+        for (i, b) in knoepfe.iter().enumerate() {
+            b.set_hexpand(klasse != "reiter");
+            b.set_focus_on_click(false);
+            // ein gemeinsamer Verbund: das Drücken des einen löst den anderen
+            if i > 0 {
+                b.set_group(Some(&knoepfe[0]));
+            }
+            b.set_active(gewaehlt == Some(i));
+            let (still, g) = (still.clone(), geaendert.clone());
+            b.connect_toggled(move |b| {
+                if b.is_active() && !still.get() {
+                    g(i);
+                }
+            });
+            kasten.append(b);
+        }
+        Wahl { kasten, knoepfe, still }
+    }
+
+    /// Zeigt eine Wahl an, ohne sie noch einmal zu melden; None: keiner ist gedrückt.
+    pub fn zeige(&self, i: Option<usize>) {
+        self.still.set(true);
+        for (k, b) in self.knoepfe.iter().enumerate() {
+            let soll = i == Some(k);
+            if b.is_active() != soll {
+                // in einem Verbund lässt sich der letzte nur ohne Verbund lösen
+                b.set_active(soll);
+            }
+        }
+        self.still.set(false);
+    }
+}
+
+/// Ein Schieber ohne Zahl; Doppelklick setzt ihn auf `mitte` zurück.
+pub fn schieber(o: gtk::Orientation, bereich: (f32, f32), schritt: f32, wert: f32, mitte: Option<f32>) -> gtk::Scale {
+    let s = gtk::Scale::with_range(o, bereich.0 as f64, bereich.1 as f64, schritt as f64);
+    s.set_draw_value(false);
+    s.set_value(wert as f64);
+    s.set_round_digits(if schritt < 1.0 { 1 } else { 0 });
+    if o == gtk::Orientation::Vertical {
+        s.set_inverted(true);
+    }
+    if let Some(m) = mitte {
+        let g = gtk::GestureClick::new();
+        g.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let s2 = s.downgrade();
+        g.connect_pressed(move |g, n, _, _| {
+            if n == 2 && let Some(s) = s2.upgrade() {
+                g.set_state(gtk::EventSequenceState::Claimed);
+                s.set_value(m as f64);
+            }
+        });
+        s.add_controller(g);
+    }
+    s
+}
+
+/// "+4,5" oder "–3" oder "0".
+pub fn mit_vorzeichen(v: f32) -> String {
+    let v = (v * 2.0).round() / 2.0;
+    let zahl = if v.fract() == 0.0 { format!("{}", v.abs()) } else { format!("{:.1}", v.abs()).replace('.', ",") };
+    format!("{}{zahl}", if v > 0.0 { "+" } else if v < 0.0 { "–" } else { "" })
+}
