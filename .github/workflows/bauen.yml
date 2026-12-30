@@ -226,20 +226,6 @@ jobs:
           cp packaging/mac/Bitte-zuerst-lesen.txt abbild/
           hdiutil create -quiet -volname "SAXLINK $VERSION" -srcfolder abbild -format UDZO -ov "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg"
           ls -la dist
-      - name: Quellen der fremden Bibliotheken
-        run: |
-          cp abbild/SAXLINK.app/Contents/Resources/Lizenzen/bibliotheken.txt fontes/
-          for p in $(cat pakete.txt); do
-            brew fetch -q --build-from-source "$p" > /dev/null
-            cp -L "$(brew --cache --build-from-source "$p")" fontes/
-          done
-          if [ -e fontes/adressen.txt ]; then
-            while read -r n u; do
-              [ "$u" != OHNE ] || { echo "ohne Quelladresse: $n"; continue; }
-              curl -fsSL --retry 3 -o "fontes/$n--${u##*/}" "$u" < /dev/null || { echo "nicht ladbar: $n $u"; exit 1; }
-            done < fontes/adressen.txt
-          fi
-          tar -cf "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}-Bibliotheken-Quellen.tar" fontes; ls -la fontes dist
       - name: Aus dem Abbild öffnen, ohne Homebrew
         run: |
           hdiutil attach -quiet "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg" -mountpoint /tmp/abbild
@@ -249,6 +235,25 @@ jobs:
           F=0; bash packaging/mac/bilder.sh /Applications/SAXLINK.app bilder || F=1
           sudo mv $B/Cellar.weg $B/Cellar
           exit $F
+      - name: Quellen der fremden Bibliotheken
+        run: |
+          cp abbild/SAXLINK.app/Contents/Resources/Lizenzen/bibliotheken.txt fontes/
+          for p in $(cat pakete.txt); do
+            brew fetch -q --build-from-source "$p" > /dev/null
+            cp -L "$(brew --cache --build-from-source "$p")" fontes/
+          done
+          if [ -e fontes/adressen.txt ]; then
+            # Rezepte nennen oft mehrere Adressen für dieselbe Datei: je Baustein muss mindestens eine liefern
+            while read -r n u; do
+              [ "$u" != OHNE ] || { echo "ohne Quelladresse: $n"; continue; }
+              case "$u" in *zlib.net/*) curl -fsSL --retry 2 -o "fontes/$n--${u##*/}" "https://github.com/madler/zlib/releases/download/v$(echo "${u##*/}" | sed 's/zlib-//;s/.tar.*//')/${u##*/}" < /dev/null || true ;; esac
+              [ -s "fontes/$n--${u##*/}" ] || curl -fsSL --retry 2 -o "fontes/$n--${u##*/}" "$u" < /dev/null || echo "nicht ladbar: $n $u"
+            done < fontes/adressen.txt
+            for n in $(grep -v ' OHNE$' fontes/adressen.txt | cut -d' ' -f1 | sort -u); do
+              ls fontes/"$n"--* > /dev/null || { echo "Quelle fehlt: $n"; exit 1; }
+            done
+          fi
+          tar -cf "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}-Bibliotheken-Quellen.tar" fontes; ls -la fontes dist
       - uses: actions/upload-artifact@v7
         with: { name: "dateien-mac-${{ matrix.art }}", path: dist/SAXLINK-*, retention-days: 5 }
       - uses: actions/upload-artifact@v7
