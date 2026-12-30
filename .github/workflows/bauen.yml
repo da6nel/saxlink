@@ -148,7 +148,7 @@ jobs:
           export DISPLAY=:9 GSK_RENDERER=cairo LANG=de_DE.UTF-8
           openbox & sleep 1
           probe() { "${@:2}" > "bilder/$1.log" 2>&1 & sleep 9; import -window root "bilder/$1.png"; pgrep -x saxlink > /dev/null || { cat "bilder/$1.log"; exit 1; }; pkill -x saxlink; sleep 1; }
-          for a in x einstellungen:4 einstellungen:6 karte; do probe "deb-${a/:/-}" saxlink "--demo=$a"; done
+          for a in x einstellungen:4 einstellungen:6 karte; do probe "deb-${a/:/-}" dbus-run-session saxlink "--demo=$a"; done
           for a in x einstellungen:4; do probe "flatpak-${a/:/-}" dbus-run-session flatpak run --user --env=GSK_RENDERER=cairo de.da6nel.SaxLink "--demo=$a"; done
           grep -hiE "critical|panick" bilder/*.log | sort | uniq -c || true
           sudo apt-get remove -qy saxlink > /dev/null; ! command -v saxlink
@@ -195,7 +195,7 @@ jobs:
             /tmp/micromamba create -y -q -p "$HOME/mamba/envs/gtk" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config
             /tmp/micromamba list -p "$HOME/mamba/envs/gtk"
             P=$HOME/mamba/envs/gtk
-            { echo "CONDA=$P"; echo "MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX"; echo "PKG_CONFIG=$P/bin/pkg-config"; echo "DYLD_FALLBACK_LIBRARY_PATH=$P/lib"; } >> "$GITHUB_ENV"
+            { echo "GTK_CONDA=$P"; echo "MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX"; echo "PKG_CONFIG=$P/bin/pkg-config"; echo "DYLD_FALLBACK_LIBRARY_PATH=$P/lib"; } >> "$GITHUB_ENV"
           else
             brew install -q gtk4 libgsm librsvg adwaita-icon-theme pkgconf
             P=$(brew --prefix)
@@ -238,8 +238,8 @@ jobs:
           hdiutil attach -quiet "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg" -mountpoint /tmp/abbild
           cp -R /tmp/abbild/SAXLINK.app /Applications/; hdiutil detach -quiet /tmp/abbild
           B=$(brew --prefix)
-          sudo mv $B/Cellar $B/Cellar.weg; [ -z "$CONDA" ] || mv "$CONDA" "$CONDA.weg"; unset DYLD_FALLBACK_LIBRARY_PATH
-          bash packaging/mac/bilder.sh /Applications/SAXLINK.app bilder; F=$?
+          sudo mv $B/Cellar $B/Cellar.weg; [ -z "$GTK_CONDA" ] || mv "$GTK_CONDA" "$GTK_CONDA.weg"; unset DYLD_FALLBACK_LIBRARY_PATH
+          F=0; bash packaging/mac/bilder.sh /Applications/SAXLINK.app bilder || F=1
           sudo mv $B/Cellar.weg $B/Cellar
           exit $F
       - uses: actions/upload-artifact@v7

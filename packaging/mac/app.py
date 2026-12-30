@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SAXLINK © 2026 Daniel Gappel, DA6NEL. GPL v3 oder später.
-# Baut SAXLINK.app mit GTK im Bauch, samt Lizenzen und Liste der fremden Bausteine. GTK kommt aus Homebrew oder, wenn CONDA
+# Baut SAXLINK.app mit GTK im Bauch, samt Lizenzen und Liste der fremden Bausteine. GTK kommt aus Homebrew oder, wenn GTK_CONDA
 # einen Ordner nennt, aus conda-forge (für Intel: Homebrew bietet dort keine fertigen Pakete mehr an).
 # Aufruf nach cargo build --release: python3 packaging/mac/app.py PROGRAMM VERSION ZIELORDNER [ART]
 import glob, hashlib, json, os, plistlib, re, shutil, subprocess, sys
@@ -8,7 +8,7 @@ programm, version, ziel = sys.argv[1:4]
 art = sys.argv[4] if len(sys.argv) > 4 else ""
 R = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 B = subprocess.run(["brew", "--prefix"], capture_output=True, text=True, check=True).stdout.strip()
-C = os.environ.get("CONDA", "")
+C = os.environ.get("GTK_CONDA", "")
 P = C or B               # hier liegt GTK
 conda = {}               # Datei -> Beschreibung ihres Pakets
 for j in glob.glob(f"{C}/conda-meta/*.json") if C else []:
