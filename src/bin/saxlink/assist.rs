@@ -607,7 +607,7 @@ impl Assist {
         let mut schon: Vec<String> = Vec::new();
         for (r, spricht) in &z.leute {
             let r = sauber(r);
-            if r == ich || schon.contains(&r) || schon.len() == VORSCHLAEGE {
+            if r.is_empty() || r == ich || schon.contains(&r) || schon.len() == VORSCHLAEGE {
                 continue;
             }
             let b = gtk::Button::with_label(&if *spricht { format!("{r} spricht") } else { r.clone() });

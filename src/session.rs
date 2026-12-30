@@ -73,7 +73,7 @@ struct RealDirectory {
 impl Directory for RealDirectory {
     fn login(&mut self, status: Status) -> Result<()> {
         let c = &self.cfg;
-        let result = directory::login(&self.net, &c.servers, &c.callsign, &c.password, &c.location, status);
+        let result = directory::login(&self.net, &c.servers, &c.callsign, &c.password, &c.location, if c.registrierung { &c.email } else { "" }, status);
         crate::log!("directory login as {} ({status:?}): {}", c.callsign, result.as_ref().map(|k| format!("OK ({k} login)")).unwrap_or_else(|e| format!("{e:#}")));
         result.map(|_| ())
     }

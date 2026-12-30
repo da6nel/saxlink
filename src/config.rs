@@ -271,6 +271,12 @@ pub struct Config {
     pub testar_rede: bool,
     #[serde(default, skip_serializing_if = "CqCfg::padrao")]
     pub cq: CqCfg,
+    /// SaxLink: Das Rufzeichen ist neu bei EchoLink und noch nicht freigeschaltet (einstieg.rs). So lange geht die
+    /// E-Mail-Adresse bei der Anmeldung mit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub registrierung: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub email: String,
     #[serde(default)]
     pub assist: AssistCfg,
     #[serde(default)]
@@ -306,6 +312,8 @@ impl Config {
             rede_vista: 0,
             testar_rede: false,
             cq: CqCfg::default(),
+            registrierung: false,
+            email: String::new(),
             assist: AssistCfg::default(),
             menue: MenueCfg::default(),
         }

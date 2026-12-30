@@ -12,6 +12,7 @@ mod assist;
 mod chamada_cq;
 mod demo;
 mod einstellungen;
+mod einstieg;
 mod historico;
 mod klangleiste;
 #[cfg(windows)]
@@ -92,6 +93,8 @@ struct Zustand {
     hinweis_bis: Option<Instant>,
     cq: Option<chamada_cq::Chamada>,
     minute: i64,
+    /// Uhrzeit der letzten Prüfung, ob das neue Rufzeichen freigeschaltet ist.
+    geprueft: Option<String>,
     /// Ungelesene Nachrichten.
     neu: bool,
     sichern_um: Option<Instant>,
@@ -161,6 +164,7 @@ struct App {
     chat_feld: gtk::Entry,
     spektrum: Flaeche,
     werte: HashMap<&'static str, gtk::Label>,
+    einstieg: RefCell<Option<Rc<einstieg::Einstieg>>>,
     z: RefCell<Zustand>,
 }
 
@@ -376,6 +380,96 @@ impl App {
             return;
         }
         if demo { demo::liga_a(s, st) } else { s.connect(st) }
+    }
+
+    pub fn oeffne_einstieg(self: &Rc<Self>, seite: usize) {
+        // erst loslassen, dann schließen: das Schließen greift selbst auf das Feld zu
+        let alt = self.einstieg.borrow_mut().take();
+        if let Some(e) = alt {
+            e.fenster.close();
+        }
+        let e = einstieg::oeffne(self, seite);
+        let a = Rc::downgrade(self);
+        e.fenster.connect_close_request(move |_| {
+            if let Some(a) = a.upgrade() {
+                a.einstieg.borrow_mut().take();
+            }
+            glib::Propagation::Proceed
+        });
+        *self.einstieg.borrow_mut() = Some(e);
+        self.zeige_warten();
+    }
+
+    pub fn eigenes_rufzeichen(&self) -> String {
+        self.z.borrow().sitzung.as_ref().map(|s| s.cfg.callsign.clone()).unwrap_or_default()
+    }
+
+    /// Meldet ein neues Rufzeichen bei EchoLink an.
+    pub fn registriere(self: &Rc<Self>, c: Config) -> Result<(), String> {
+        config::save(&c).map_err(|e| format!("Die Angaben ließen sich nicht speichern: {e:#}"))?;
+        let laeuft = self.z.borrow().sitzung.is_some();
+        if laeuft {
+            // Rufzeichen und Passwort gelten erst nach einem Neustart
+            self.z.borrow_mut().neustart = true;
+            let f = self.fenster.clone();
+            glib::idle_add_local_once(move || f.close());
+            return Ok(());
+        }
+        self.starte(c);
+        if self.z.borrow().sitzung.is_some() { Ok(()) } else { Err("SaxLink konnte nicht starten.".into()) }
+    }
+
+    fn wartet(&self) -> bool {
+        self.z.borrow().sitzung.as_ref().is_some_and(|s| s.cfg.registrierung)
+    }
+
+    pub fn pruefe_freischaltung(&self) {
+        if let Some(s) = self.z.borrow_mut().sitzung.as_mut() {
+            s.refresh();
+        }
+        if let Some(e) = self.einstieg.borrow().as_ref() {
+            e.warte(&self.eigenes_rufzeichen(), "Wird gerade geprüft …");
+        }
+    }
+
+    fn zeige_warten(&self) {
+        let z = self.z.borrow();
+        let (Some(s), Some(e)) = (z.sitzung.as_ref(), self.einstieg.borrow().clone()) else { return };
+        let stand = match (&z.geprueft, &s.dir_state) {
+            (_, DirState::Error) => "EchoLink nimmt die Anmeldung gerade nicht an. Prüfe die Internetverbindung. Gehörte das Rufzeichen früher jemand anderem, wende dich über echolink.org an den Support.".to_string(),
+            (Some(t), _) => format!("Noch nicht freigeschaltet, zuletzt geprüft um {t} Uhr"),
+            (None, _) => "Die Anmeldung läuft …".into(),
+        };
+        e.warte(&s.cfg.callsign, &stand);
+    }
+
+    /// Merkt an der Länge der Stationsliste, dass EchoLink das neue Rufzeichen freigeschaltet hat.
+    fn freischaltung_schritt(self: &Rc<Self>, neue_liste: bool) {
+        if !self.wartet() {
+            return;
+        }
+        if neue_liste {
+            let (n, zeit) = (self.z.borrow().sitzung.as_ref().map_or(0, |s| s.stations.len()), glib::DateTime::now_local().ok().and_then(|d| d.format("%H:%M").ok()));
+            self.z.borrow_mut().geprueft = zeit.map(|t| t.to_string());
+            if n >= einstieg::VOLLE_LISTE {
+                self.merke(|c| {
+                    c.registrierung = false;
+                    c.email.clear();
+                });
+                melde_system("SaxLink", "Dein Rufzeichen ist freigeschaltet. Viel Freude beim Funken!");
+                ton(self.z.borrow().sitzung.as_ref().unwrap(), TON_RUNDE);
+                self.oeffne_einstieg(5);
+                return;
+            }
+        }
+        self.zeige_warten();
+    }
+
+    pub fn tontest(self: &Rc<Self>) {
+        if let Some(st) = self.station("*ECHOTEST*") {
+            self.verbinde(&st);
+            self.hinweise("Tontest: Halte SPRECHEN gedrückt, sag etwas und lass los. Gleich darauf hörst du dich selbst.");
+        }
     }
 
     fn station(&self, ziel: &str) -> Option<Station> {
@@ -918,7 +1012,8 @@ impl App {
                         self.blase(None, &t, false);
                     }
                     // was die Mitte ohnehin zeigt, braucht keinen Hinweis
-                    if !matches!(m, Msg::Audio(_) | Msg::Calling { .. } | Msg::Connected { .. } | Msg::Stations(_) | Msg::Disconnected(_)) {
+                    let erwartet = matches!(m, Msg::StubList { .. } | Msg::Refreshing | Msg::Stations(_)) && self.wartet();
+                    if !erwartet && !matches!(m, Msg::Audio(_) | Msg::Calling { .. } | Msg::Connected { .. } | Msg::Stations(_) | Msg::Disconnected(_)) {
                         self.hinweise(&t);
                     }
                 }
@@ -962,6 +1057,7 @@ impl App {
         if self.z.borrow().qso.as_ref().map(|q| q.ruf.clone()) != verbunden {
             self.qso_wechsel(verbunden);
         }
+        self.freischaltung_schritt(matches!(ergebnis, Some(Update::StationsChanged)));
         if matches!(ergebnis, Some(Update::StationsChanged)) {
             self.vergleiche_listen();
             self.fuelle_liste();
@@ -1168,13 +1264,13 @@ impl App {
         let Some(s) = z.sitzung.as_ref() else {
             text(&self.lage, "Nicht angemeldet");
             text(&self.gross, "SAXLINK");
-            text(&self.ort, "Trage in den Einstellungen dein Rufzeichen ein.");
+            text(&self.ort, "Mit LOSLEGEN richtest du deinen Zugang ein.");
             klasse(&self.lage, "aus", true);
             self.b_cq.set_sensitive(false);
             self.k_rasten.set_sensitive(false);
             self.k_aufnahme.set_sensitive(false);
             self.k_trennen.set_sensitive(false);
-            self.taste_beschriften(Lage::Getrennt, "SPRECHEN", "nicht angemeldet");
+            self.taste_beschriften(Lage::Getrennt, "LOSLEGEN", "hier klicken");
             return;
         };
         // Kopfzeile
@@ -1202,8 +1298,10 @@ impl App {
         let (lage, zeile, gross, ort) = match &s.state {
             State::Idle => {
                 let hinweis = if matches!(s.dir_state, DirState::Error) { "Prüfe Rufzeichen, Passwort und Internetverbindung." } else if s.stations.is_empty() { "Die Stationsliste kommt gleich." } else { "Wähle eine Station aus der Liste." };
+                let pruefung = s.cfg.registrierung && s.dir_ok;
+                let hinweis = if pruefung { "EchoLink prüft dein Rufzeichen. SaxLink meldet sich, sobald du freigeschaltet bist." } else { hinweis };
                 let laeuft = !s.dir_ok && matches!(s.dir_state, DirState::LoggingIn);
-                (Lage::Getrennt, if s.dir_ok { "Nicht verbunden".to_string() } else if laeuft { "Verbindung zum EchoLink-Netz".into() } else { anmeldung.to_string() }, if s.dir_ok { "BEREIT" } else if laeuft { "ANMELDUNG" } else { "OFFLINE" }.to_string(), hinweis.to_string())
+                (Lage::Getrennt, if pruefung { "Angemeldet, noch nicht freigeschaltet".into() } else if s.dir_ok { "Nicht verbunden".to_string() } else if laeuft { "Verbindung zum EchoLink-Netz".into() } else { anmeldung.to_string() }, if pruefung { "IN PRÜFUNG" } else if s.dir_ok { "BEREIT" } else if laeuft { "ANMELDUNG" } else { "OFFLINE" }.to_string(), hinweis.to_string())
             }
             State::Connecting { label, .. } => {
                 let ruf = label.split(' ').next().unwrap_or("").to_string();
@@ -1576,6 +1674,11 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         ich.append(&punkt);
         ich.append(&rufzeichen);
         links.append(&ich);
+        if demo {
+            let l = label("BEISPIELSTATIONEN, KEINE ECHTE VERBINDUNG", &["beispiel"]);
+            l.set_valign(gtk::Align::Center);
+            links.append(&l);
+        }
         kopf.pack_start(&links);
         let knopf = |t: &str| {
             let b = gtk::Button::with_label(t);
@@ -1826,7 +1929,14 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         ueber.set_cursor_from_name(Some("pointer"));
         let g = gtk::GestureDrag::new();
         g.set_button(gdk::BUTTON_PRIMARY);
-        g.connect_drag_begin(ruf!(|a, _, _, _| a.sprich(true)));
+        g.connect_drag_begin(ruf!(|a, _, _, _| {
+            if a.z.borrow().sitzung.is_none() {
+                let a = a.clone();
+                glib::idle_add_local_once(move || a.oeffne_einstieg(1));
+            } else {
+                a.sprich(true);
+            }
+        }));
         g.connect_drag_end(ruf!(|a, _, _, _| a.sprich(false)));
         g.connect_cancel(ruf!(|a, _, _| a.sprich(false)));
         ueber.add_controller(g);
@@ -2033,10 +2143,11 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
             titel, untertitel, b_land, suche, b_frei, listen, laender, liste, sieb, gesiebt, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
             taste_hinweis, k_rasten, k_aufnahme, k_trennen, t_aufnahme, t_trennen, hinweis, roger, karte, log_liste, log_leer, runden,
             assist, dabei, chat, chat_rolle, chat_feld, spektrum, werte,
+            einstieg: RefCell::new(None),
             z: RefCell::new(Zustand {
                 sitzung: None, demo, gesehen: 0, schliesst: None, neustart: false, gehalten: false, leertaste: false, eingerastet: false,
                 vox: false, vox_bis: None, empfang_ende: None, qso: None, logbuch: Vec::new(), liste_neu_um: None, vorige_liste: None,
-                hinweis_bis: None, cq: None, minute: 0, neu: false, sichern_um: None, 
+                hinweis_bis: None, cq: None, minute: 0, geprueft: None, neu: false, sichern_um: None, 
                 auswahl: Auswahl::Stationen(Ort::Welt, None), offen: None, nur_freie: false, zahlen: Zahlen::default(), log_qsos: true,
                 suche: String::new(), analyse: Analyse::neu(),
             }),
@@ -2058,7 +2169,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
                 }
                 // die Ports sind noch frei: jetzt im Hintergrund prüfen, ob die direkte Verbindung geht
                 netztest::im_hintergrund();
-                app.einstellungen(0, true);
+                app.oeffne_einstieg(1);
             }
         }
     }
@@ -2105,6 +2216,10 @@ impl App {
             Ok(s) => {
                 self.z.borrow_mut().sitzung = Some(s);
                 self.richte_ein(&eigene);
+                // beim Anlegen steht der Einstieg schon offen, nach einem Neustart geht es beim Warten weiter
+                if eigene.registrierung && self.einstieg.borrow().is_none() {
+                    self.oeffne_einstieg(4);
+                }
                 agenda::poe(&self.runden, runden);
                 if let Some(t) = netz {
                     self.hinweise(&t);

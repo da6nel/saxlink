@@ -38,10 +38,10 @@ const STATIONEN: &[(&str, &str, u32, bool)] = &[
 
 pub fn config() -> Config {
     let mut c = Config::blank();
-    c.callsign = "DA6NEL".into();
+    c.callsign = "DM1DEMO".into();
     c.password = "demo".into();
-    c.name = "Daniel".into();
-    c.location = "Brand-Erbisdorf".into();
+    c.name = "Max".into();
+    c.location = "Freiberg".into();
     c.favorites = vec!["DB0DEMO-R".into(), "*ECHOTEST*".into(), "DL2DEMO".into()];
     c.alarmes = vec!["OE1DEMO-R".into()];
     c.audio.klang_mikrofon = KlangCfg {
@@ -126,7 +126,7 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
         let st = s.find("DB0DEMO-R").cloned().unwrap();
         liga_a(&mut s, &st);
         s.push(Entry::Chat("DL2DEMO>Glück auf nach Brand-Erbisdorf!".into()));
-        s.push(Entry::Chat("DA6NEL>Danke, Signal ist sauber. 73".into()));
+        s.push(Entry::Chat("DM1DEMO>Danke, Signal ist sauber. 73".into()));
     }
     {
         let mut z = app.z.borrow_mut();
@@ -154,6 +154,8 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
             if let Some(st) = st {
                 app.frage_verbinden(&st);
             }
+        } else if let Some(n) = ansicht.strip_prefix("start") {
+            app.oeffne_einstieg(n.parse().unwrap_or(1));
         } else if ansicht == "zu" {
             app.zeige_leiste(None);
         } else if let Some(i) = LEISTE.iter().position(|x| *x == name) {

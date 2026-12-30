@@ -8,7 +8,17 @@ Unter [Releases](https://github.com/da6nel/saxlink/releases) liegt `SaxLink-Setu
 Administratorrechte sind nicht nötig. Der Installer ist nicht signiert, deshalb fragt Windows beim ersten Start nach:
 „Weitere Informationen“, dann „Trotzdem ausführen“.
 
-Du brauchst ein bei [echolink.org](https://www.echolink.org) freigeschaltetes Rufzeichen und dein EchoLink-Passwort.
+## Neu bei EchoLink?
+
+Du brauchst ein eigenes Amateurfunk-Rufzeichen. Beim ersten Start führt SaxLink dich hindurch:
+
+1. **Zugang anlegen:** Rufzeichen, E-Mail und ein selbst gewähltes Passwort eintragen.
+2. **Lizenz nachweisen:** Foto oder Scan deiner Rufzeichenzuteilung auf
+   [echolink.org/validation](https://www.echolink.org/validation/) hochladen.
+3. **Kurz warten:** SaxLink meldet sich, sobald EchoLink dich freigeschaltet hat, und bietet dir einen Tontest an.
+
+Mit ERST EINMAL UMSEHEN probierst du SaxLink ohne Anmeldung mit Beispielstationen aus. Hast du schon einen Zugang, trägst
+du nur Rufzeichen und Passwort ein.
 Melde dich nicht gleichzeitig mit einem anderen EchoLink-Programm unter demselben Rufzeichen an.
 
 ## Bedienung

@@ -125,7 +125,7 @@ fn local_hhmm() -> String {
 /// password, 6828 with the right one; from an IP already validated for the callsign, any login is taken). Until
 /// 1.1.0 the password went in clear (the old login, "l…", as SvxLink), which stays for a server that doesn't
 /// answer "L1" with a key.
-pub fn login(net: &Net, servers: &[String], callsign: &str, password: &str, description: &str, status: Status) -> Result<&'static str> {
+pub fn login(net: &Net, servers: &[String], callsign: &str, password: &str, description: &str, email: &str, status: Status) -> Result<&'static str> {
     let desc: String = description.chars().take(MAX_DESCRIPTION).collect();
     let state = match status {
         Status::Online => format!("ONLINE3.38({})", local_hhmm()),
@@ -134,7 +134,7 @@ pub fn login(net: &Net, servers: &[String], callsign: &str, password: &str, desc
     };
     let callsign = callsign.to_uppercase();
     let id = station_id();
-    let talk = login_talk(&callsign, password, &state, &desc, &id);
+    let talk = login_talk(&callsign, password, &state, &desc, email, &id);
     let x = exchange(net, servers, b"L1", &talk)?;
     let raw = match x.sent_at {
         Some(n) => &x.data[n..],
@@ -174,10 +174,10 @@ fn old_login(net: &Net, servers: &[String], callsign: &str, password: &str, stat
 }
 
 /// The login's conversation after "L1": when the key and the value are in, the login line; then the answer.
-fn login_talk<'a>(callsign: &'a str, password: &'a str, state: &'a str, desc: &'a str, id: &'a str) -> impl Fn(&[u8], Option<usize>) -> Next + 'a {
+fn login_talk<'a>(callsign: &'a str, password: &'a str, state: &'a str, desc: &'a str, email: &'a str, id: &'a str) -> impl Fn(&[u8], Option<usize>) -> Next + 'a {
     move |r: &[u8], sent_at: Option<usize>| match sent_at {
         None => match key_and_value(r) {
-            Some((key, value)) => match login_line(callsign, &key, password, &value, state, desc, id) {
+            Some((key, value)) => match login_line(callsign, &key, password, &value, state, desc, email, id) {
                 Ok(line) => Next::Send(line),
                 Err(e) => {
                     crate::log!("directory: {e:#}");
@@ -205,8 +205,8 @@ fn key_and_value(r: &[u8]) -> Option<(String, String)> {
     (!value.is_empty()).then(|| (format!("{}\n", &text[begin..end]), value.to_string()))
 }
 
-/// What goes after "L1": callsign, 0xAC 0xAC, base64(RSA(password|value)), status, location, e-mail (empty), id.
-fn login_line(callsign: &str, key: &str, password: &str, value: &str, state: &str, desc: &str, id: &str) -> Result<Vec<u8>> {
+/// What goes after "L1": callsign, 0xAC 0xAC, base64(RSA(password|value)), status, location, e-mail (SaxLink: only while a new callsign is being registered, otherwise empty), id.
+fn login_line(callsign: &str, key: &str, password: &str, value: &str, state: &str, desc: &str, email: &str, id: &str) -> Result<Vec<u8>> {
     use base64ct::Encoding;
     use rsa::pkcs1::DecodeRsaPublicKey;
     // The server's PEM has lines of 76 characters, which the PEM reader (RFC 7468, 64) refuses: the base64 is read
@@ -222,7 +222,7 @@ fn login_line(callsign: &str, key: &str, password: &str, value: &str, state: &st
     line.extend_from_slice(callsign.as_bytes());
     line.extend_from_slice(&[0xAC, 0xAC]);
     line.extend_from_slice(base64ct::Base64::encode_string(&cipher).as_bytes());
-    line.extend_from_slice(format!("\r{state}\r{desc}\r\r{id}\r").as_bytes());
+    line.extend_from_slice(format!("\r{state}\r{desc}\r{email}\r{id}\r").as_bytes());
     Ok(line)
 }
 
@@ -491,7 +491,8 @@ mod tests {
             assert!(key_and_value(&L1_ANSWER.as_bytes()[..n]).is_none(), "{n}");
         }
         // The real server key is read and makes a login line of the official program's size.
-        let line = login_line("CT7BFV", &key, "segredo", &value, "ONLINE3.38(17:05)", "Coimbra", "AAAAAAAAAAAAAAAAAAAAAA").unwrap();
+        let line = login_line("CT7BFV", &key, "segredo", &value, "ONLINE3.38(17:05)", "Coimbra", "ct7bfv@example.org", "AAAAAAAAAAAAAAAAAAAAAA").unwrap();
+        assert!(String::from_utf8_lossy(&line).contains("\rCoimbra\rct7bfv@example.org\rAAAA"));
         let campos: Vec<&[u8]> = line.split(|&b| b == b'\r').collect();
         assert_eq!(campos.len(), 6, "callsign+cipher, status, location, e-mail, id, nothing after the last \\r");
         assert!(campos[0].starts_with(b"CT7BFV\xac\xac"));
@@ -534,7 +535,7 @@ mod tests {
             (String::from_utf8(call.to_vec()).unwrap(), String::from_utf8(claro).unwrap(), campos[1].to_vec(), campos[4].to_vec())
         });
         let mut s = TcpStream::connect(("127.0.0.1", porta)).unwrap();
-        let talk = login_talk("CT7BFV", "Palavra Passe", "BUSY3.40(12:34)", "Faro", "IDIDIDIDIDIDIDIDIDIDID");
+        let talk = login_talk("CT7BFV", "Palavra Passe", "BUSY3.40(12:34)", "Faro", "", "IDIDIDIDIDIDIDIDIDIDID");
         let (resposta, enviado) = converse(&mut s, b"L1", &talk).unwrap();
         let (call, claro, estado, id) = servidor.join().unwrap();
         assert_eq!(call, "CT7BFV");

@@ -130,6 +130,21 @@ dropdown > button { background-color: #f0f0f3; font-weight: 400; font-size: 13px
 .streifen > button.an { background-color: #0b7a9c; }
 button.gedrueckt { background-color: #d5e8ee; color: #084f66; }
 button.gedrueckt:hover { background-color: #c6dfe7; }
+.einstieg-titel { font-size: 26px; font-weight: 600; }
+.einstieg-unter { font-size: 15px; }
+.einstieg-wahl { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.einstieg-ruf { font-size: 26px; font-weight: 300; }
+.halbfett { font-weight: 500; }
+.haken { color: #0b7a9c; font-weight: 600; }
+.pfeil { font-size: 21px; color: #0b7a9c; }
+button.auswahlkarte { background-color: #ffffff; border: 1px solid #e3e3e8; border-radius: 14px; padding: 15px 20px; font-size: 14px; font-weight: 400; letter-spacing: 0; }
+button.auswahlkarte:hover { background-color: #ffffff; border-color: #0b7a9c; }
+.gross-feld { min-height: 38px; font-size: 15px; }
+passwordentry.gross-feld, .gross-feld.password { background-color: #ffffff; border: 1px solid #d6d6dc; border-radius: 9px; padding: 0 10px; box-shadow: none; }
+.schritt { min-width: 7px; min-height: 7px; border-radius: 4px; background-color: #d2d2da; }
+.schritt.da { background-color: #0b7a9c; }
+.schritt.hier { min-width: 22px; }
+.beispiel { font-size: 11px; font-weight: 600; letter-spacing: 0.3px; padding: 5px 11px; border-radius: 9px; background-color: #fbe6dc; color: #93350f; }
 button.knapp { font-size: 11px; min-height: 18px; padding: 4px 11px; }
 button.hoch { min-height: 30px; padding: 5px 20px; }
 button.frei:checked { background-color: #1d1d1f; color: #ffffff; }
