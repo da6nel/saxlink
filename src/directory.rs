@@ -497,7 +497,10 @@ mod tests {
         assert_eq!(campos.len(), 6, "callsign+cipher, status, location, e-mail, id, nothing after the last \\r");
         assert!(campos[0].starts_with(b"CT7BFV\xac\xac"));
         assert_eq!(campos[0].len() - 8, 172, "128 bytes of RSA in base64");
-        assert_eq!(&campos[1..5], &[&b"ONLINE3.38(17:05)"[..], b"Coimbra", b"", b"AAAAAAAAAAAAAAAAAAAAAA"]);
+        assert_eq!(&campos[1..5], &[&b"ONLINE3.38(17:05)"[..], b"Coimbra", b"ct7bfv@example.org", b"AAAAAAAAAAAAAAAAAAAAAA"]);
+        // An ordinary login (no registration) sends no e-mail address.
+        let ohne = login_line("CT7BFV", &key, "segredo", &value, "ONLINE3.38(17:05)", "Coimbra", "", "AAAAAAAAAAAAAAAAAAAAAA").unwrap();
+        assert!(String::from_utf8_lossy(&ohne).contains("\rCoimbra\r\rAAAA"));
         assert!(!line.windows(7).any(|w| w == b"segredo"), "never the password in clear");
     }
 
@@ -566,7 +569,7 @@ mod live {
         c.proxy = Some("auto".into());
         let (udp, _rx) = std::sync::mpsc::channel();
         let net = Net::from_config(&c, udp);
-        let k = login(&net, &c.servers, &c.callsign, &c.password, &c.location, Status::Online);
+        let k = login(&net, &c.servers, &c.callsign, &c.password, &c.location, "", Status::Online);
         println!("login: {:?}", k.as_ref().map_err(|e| format!("{e:#}")));
         match stations(&net, &c.servers) {
             Ok(l) => println!("list: {} stations; stub warning: {:?}", l.len(), stub_warning(&l).map(|m| m.to_string())),
