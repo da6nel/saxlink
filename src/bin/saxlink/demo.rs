@@ -2,11 +2,14 @@
 //! `--demo`: erfundene Stationen ohne Ton und Netz, für Bilder und zum Ausprobieren.
 
 use crate::historico::Contacto;
+use crate::menue::Auswahl;
+use crate::qsolog::{Qrz, Qso};
 use crate::{App, LEISTE};
 use echolink::config::{Config, Entrada};
 use echolink::directory::Station;
 use echolink::klang::KlangCfg;
 use echolink::msg::Msg;
+use echolink::qrz::Info;
 use echolink::qso::State;
 use echolink::session::{Entry, Session};
 use std::cell::Cell;
@@ -56,6 +59,33 @@ pub fn config() -> Config {
     c
 }
 
+pub fn info(ruf: &str) -> Option<Info> {
+    let (name, qth, land, locator) = match ruf {
+        "DL2DEMO" => ("Peter Muster", "Dresden", "Germany", "JO61UB"),
+        "DL1DEMO" => ("Sabine Beispiel", "Chemnitz", "Germany", "JO60LT"),
+        "OE1DEMO" => ("Franz Beispiel", "Wien", "Austria", "JN88EE"),
+        _ => return None,
+    };
+    let vorname = name.split(' ').next().unwrap_or("").to_string();
+    Some(Info { ruf: ruf.into(), name: name.into(), vorname, qth: qth.into(), land: land.into(), locator: locator.into(), ..Default::default() })
+}
+
+/// Statt eines Fotos das Programmsymbol, um die Anzeige zu prüfen.
+pub fn foto(ruf: &str) -> Option<gtk::gdk::Texture> {
+    const BILD: &[u8] = include_bytes!("../../../packaging/icons/hicolor/256x256/apps/saxlink.png");
+    (ruf == "DL2DEMO").then(|| gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(BILD)).ok()).flatten()
+}
+
+pub fn qsos() -> Vec<Qso> {
+    [(1, "DL2DEMO", "Peter", "Dresden", 1_797_100_000, "Antenne neu, G5RV"), (2, "DL1DEMO", "Sabine", "Chemnitz", 1_795_200_000, "Sachsenrunde"), (3, "DL2DEMO", "Peter", "Dresden", 1_791_000_000, "")]
+        .into_iter()
+        .map(|(id, r, n, q, t, z)| Qso {
+            id, ruf: r.into(), beginn: t, ende: t + 900, gesendet: "59".into(), erhalten: "59".into(), name: n.into(), qth: q.into(),
+            notiz: z.into(), ueber: "DB0DEMO-R".into(), node: 200006, qrz: if id == 3 { Qrz::Nein } else { Qrz::Fertig }, ..Default::default()
+        })
+        .collect()
+}
+
 fn logbuch() -> Vec<Contacto> {
     let tag = 1_798_502_400; // 29.12.2026, 00:00 UTC
     [("DB0DEMO-R", 200006, 18 * 3600 + 720, 1452), ("*ECHOTEST*", 9999, 18 * 3600, 41), ("OE1DEMO-R", 200033, -20_000, 713), ("DL2DEMO", 200021, -90_000, 1825)]
@@ -90,7 +120,7 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
         .enumerate()
         .map(|(i, (r, d, id, b))| Station { callsign: r.to_string(), description: d.to_string(), busy: *b, id: *id, ip: Ipv4Addr::new(192, 0, 2, i as u8 + 10) })
         .collect();
-    let runden = cfg.agenda.clone();
+    let (runden, eigene) = (cfg.agenda.clone(), cfg.clone());
     let mut s = Session::demo(cfg, stationen);
     if ansicht != "bereit" {
         let st = s.find("DB0DEMO-R").cloned().unwrap();
@@ -103,6 +133,7 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
         z.logbuch = logbuch();
         z.sitzung = Some(s);
     }
+    app.richte_ein(&eigene);
     crate::agenda::poe(&app.runden, runden);
     app.fuelle_liste();
     let (app, ansicht) = (app.clone(), ansicht.to_string());
@@ -111,10 +142,19 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
             q.seit = Instant::now().checked_sub(Duration::from_secs(255)).unwrap_or(q.seit);
         }
         let name = ansicht.to_uppercase();
-        if let Some(i) = LEISTE.iter().position(|x| *x == name) {
+        if ansicht == "x" || ansicht == "ohnemenue" {
+            app.assist.suche("DL2DEMO");
+        }
+        if ansicht == "erstes" {
+            app.assist.suche("OE1DEMO");
+        } else if ansicht == "ohnemenue" {
+            app.menue_umschalten();
+        } else if ansicht == "zu" {
+            app.zeige_leiste(None);
+        } else if let Some(i) = LEISTE.iter().position(|x| *x == name) {
             app.zeige_leiste(Some(i));
-        } else if let Some(i) = crate::BEREICHE.iter().position(|x| *x == name) {
-            app.zeige_bereich(i);
+        } else if let Some(a) = [("KARTE", Auswahl::Karte), ("LOGBUCH", Auswahl::Logbuch), ("RUNDEN", Auswahl::Runden), ("LAENDER", Auswahl::Laender)].into_iter().find(|(n, _)| *n == name) {
+            app.waehle(a.1);
         } else if let Some(i) = ansicht.strip_prefix("einstellungen") {
             app.einstellungen(i.trim_start_matches(':').parse().unwrap_or(0), false);
         } else if ansicht == "cq" {

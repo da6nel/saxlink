@@ -143,8 +143,6 @@ pub fn todos() -> Vec<(&'static str, &'static Entidade)> {
     p.principal.iter().map(|(c, &i)| (*c, &p.entidades[i])).collect()
 }
 
-/// The continents, in the order they are shown.
-pub const CONTINENTES: [&str; 6] = ["EU", "AF", "AS", "NA", "SA", "OC"];
 
 /// On Windows, set by letra.rs once the program's flags font is loaded.
 #[cfg(windows)]
@@ -244,7 +242,7 @@ mod tests {
         assert_eq!(principal("ES").unwrap().prefixo, "EA");
         assert_eq!(principal("US").unwrap().continente, "NA");
         assert_eq!(principal("RU").unwrap().continente, "EU");
-        assert!(todos().iter().all(|(_, e)| CONTINENTES.contains(&e.continente.as_str()) || e.continente == "AN"));
+        assert!(todos().iter().all(|(_, e)| ["EU", "AF", "AS", "NA", "SA", "OC"].contains(&e.continente.as_str()) || e.continente == "AN"));
         assert!(todos().len() > 150);
     }
 

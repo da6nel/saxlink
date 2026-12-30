@@ -115,6 +115,49 @@ popover contents { background-color: #ffffff; border-radius: 12px; border: 1px s
 popover button { background-color: transparent; font-weight: 400; font-size: 14px; letter-spacing: 0; }
 dropdown > button { background-color: #f0f0f3; font-weight: 400; font-size: 13px; letter-spacing: 0; }
 .zeile-log { padding: 8px 14px; }
+
+/* vertiefte Streifen: Reiter oben, CQ RUFEN und Rogerpiep unten */
+.streifen { background-color: #ececf1; }
+.streifen.oben { border-bottom: 1px solid #d2d2da; box-shadow: 0 1px 0 #ffffff; padding: 12px 18px; }
+.streifen.unten { border-top: 1px solid #d2d2da; box-shadow: inset 0 1px 0 #ffffff; padding: 0 14px; min-height: 60px; }
+.streifen .segmente { background-color: #dedee5; }
+.streifen .segmente button { min-height: 21px; }
+.streifen .segmente button:hover { background-color: #d3d3db; }
+.streifen .segmente button:checked { background-color: #ffffff; }
+.streifen > button { background-color: #dedee5; }
+.streifen > button:hover { background-color: #d3d3db; }
+.streifen > button:disabled { background-color: #e4e4ea; }
+.streifen > button.an { background-color: #0b7a9c; }
+button.gedrueckt { background-color: #d5e8ee; color: #084f66; }
+button.gedrueckt:hover { background-color: #c6dfe7; }
+button.knapp { font-size: 11px; min-height: 18px; padding: 4px 11px; }
+button.hoch { min-height: 30px; padding: 5px 20px; }
+button.frei:checked { background-color: #1d1d1f; color: #ffffff; }
+
+.menue { background-color: #f1f1f4; border-right: 1px solid #e3e3e8; }
+.menue button { background-color: transparent; font-size: 13.5px; font-weight: 400; letter-spacing: 0; padding: 3px 10px; border-radius: 8px; min-height: 22px; }
+.menue button:hover { background-color: #e4e4ea; }
+.menue button.kopf { font-weight: 600; }
+.menue button.aktiv { background-color: #d5e8ee; color: #084f66; font-weight: 600; }
+.menue .zahl { font-size: 12px; font-weight: 400; color: #6e6e73; }
+.menue button.aktiv .zahl { color: #084f66; }
+.auswahl-titel { font-size: 17px; font-weight: 600; letter-spacing: 0.2px; }
+.land { padding: 8px 12px; border-radius: 10px; }
+list.laender row { border-radius: 10px; }
+list.laender row:hover { background-color: #ececf0; }
+
+entry.rufzeichen { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 25px; letter-spacing: 0.8px; min-height: 48px; border-radius: 12px; padding: 0 15px; }
+.assist-ruf { font-size: 28px; font-weight: 300; }
+.assist-name { font-size: 16px; font-weight: 500; }
+.assist-wert { font-size: 17px; }
+.assist-werte { border-top: 1px solid #ececf0; padding-top: 12px; }
+.akzent { color: #0b6f8f; }
+.foto { background-color: #ececf0; border-radius: 12px; color: #8a8a90; }
+.marke { font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 10px; background-color: #d5e8ee; color: #084f66; }
+.marke.erstes { background-color: #fbe6dc; color: #93350f; }
+flowboxchild { padding: 0; outline: none; background-color: transparent; }
+button.vorschlag { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 13.5px; font-weight: 400; border-radius: 15px; padding: 4px 11px; }
+button.vorschlag.gewaehlt { background-color: #d5e8ee; color: #084f66; }
 "#;
 
 pub fn anwenden() {
@@ -197,6 +240,12 @@ impl Wahl {
             kasten.append(b);
         }
         Wahl { kasten, knoepfe, still }
+    }
+
+    pub fn beschrifte(&self, i: usize, t: &str) {
+        if self.knoepfe[i].label().as_deref() != Some(t) {
+            self.knoepfe[i].set_label(t);
+        }
     }
 
     /// Zeigt eine Wahl an, ohne sie noch einmal zu melden; None: keiner ist gedrückt.

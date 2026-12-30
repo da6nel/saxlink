@@ -1,5 +1,5 @@
 # SaxLink für Windows: Bilder des Fensters mit Beispielstationen, um den Bau zu prüfen.
-param([Parameter(Mandatory)][string]$Programm, [Parameter(Mandatory)][string]$Ziel, [string[]]$Ansichten = @('bereit', 'x', 'klang', 'nachrichten', 'details', 'karte', 'logbuch', 'runden', 'einstellungen:0', 'einstellungen:3', 'cq'))
+param([Parameter(Mandatory)][string]$Programm, [Parameter(Mandatory)][string]$Ziel, [string[]]$Ansichten = @('bereit', 'x', 'erstes', 'ohnemenue', 'laender', 'klang', 'nachrichten', 'details', 'karte', 'logbuch', 'runden', 'einstellungen:0', 'einstellungen:4', 'cq'))
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Ziel | Out-Null
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms

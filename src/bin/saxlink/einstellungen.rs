@@ -3,14 +3,14 @@
 
 use crate::stil::{Wahl, label, rand, schieber, senkrecht, waagrecht};
 use echolink::audio::{self, Shared};
-use echolink::config::{Config, ModoPtt};
+use echolink::config::{AssistCfg, Config, Loggen, ModoPtt};
 use echolink::roger::{self, HZ, Hoerer, RogerCfg, WPM};
 use gtk::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const BEREICHE: [&str; 5] = ["Station", "Verbindung", "Ton", "Rogerpiep", "Allgemein"];
+pub const BEREICHE: [&str; 6] = ["Station", "Verbindung", "Ton", "Rogerpiep", "QSO-Assistent", "Allgemein"];
 
 fn gruppe() -> gtk::Box {
     let g = senkrecht(0);
@@ -331,6 +331,84 @@ pub fn oeffne(
     zeige();
     stapel.add_named(&s, Some(BEREICHE[3]));
 
+    // ── QSO-Assistent
+    let s = seite("QSO-Assistent");
+    let g = gruppe();
+    let zeigen = schalter(cfg.assist.zeigen);
+    let uebernehmen = schalter(cfg.assist.ruf_uebernehmen);
+    let locator = feld(&cfg.assist.locator, 160, "Zum Beispiel JO60PU");
+    zeile(&g, "Seitenleiste beim Start zeigen", &zeigen);
+    zeile(&g, "Bei Einzelstationen das Rufzeichen selbst eintragen", &uebernehmen);
+    zeile(&g, "Eigener Locator", &locator);
+    s.append(&g);
+    s.append(&hinweis("Aus dem Locator berechnet SaxLink Entfernung und Richtung. Bleibt er leer, nimmt es deinen Eintrag bei QRZ.com."));
+    s.append(&abschnitt("QRZ.COM NACHSCHLAGEN"));
+    let g = gruppe();
+    let nachschlagen = schalter(cfg.assist.nachschlagen);
+    let qrz_nutzer = feld(if cfg.assist.qrz_nutzer.is_empty() { &cfg.callsign } else { &cfg.assist.qrz_nutzer }, 240, "Rufzeichen bei QRZ.com");
+    let geheim = |t: &str, p: &str| {
+        let e = gtk::PasswordEntry::builder().show_peek_icon(true).text(t).placeholder_text(p).xalign(1.0).width_request(270).build();
+        e.add_css_class("schlicht");
+        e
+    };
+    let qrz_passwort = geheim(&cfg.assist.qrz_passwort, "Passwort bei QRZ.com");
+    zeile(&g, "Name, QTH, Locator und Foto holen", &nachschlagen);
+    zeile(&g, "Benutzername", &qrz_nutzer);
+    zeile(&g, "Passwort", &qrz_passwort);
+    s.append(&g);
+    s.append(&hinweis("Die vollen Daten gibt es mit einem QRZ-Abo ab der Stufe XML."));
+    s.append(&abschnitt("LOGBUCH"));
+    let g = gruppe();
+    let loggen = Rc::new(std::cell::Cell::new(cfg.assist.loggen));
+    let l2 = loggen.clone();
+    let wahl = Wahl::neu("segmente", &["AUS", "PER KNOPF", "AUTOMATISCH"], Some(cfg.assist.loggen as usize), move |i| {
+        l2.set([Loggen::Aus, Loggen::Knopf, Loggen::Automatisch][i])
+    });
+    let hochladen = schalter(cfg.assist.hochladen);
+    let qrz_schluessel = geheim(&cfg.assist.qrz_schluessel, "Aus QRZ, My Logbook, Settings");
+    let band = feld(&cfg.adif_banda, 140, "z. B. 70cm");
+    let modus = feld(&cfg.adif_modo, 140, "z. B. FM");
+    zeile(&g, "QSOs loggen", &wahl.kasten);
+    zeile(&g, "Ins QRZ-Logbuch übertragen", &hochladen);
+    zeile(&g, "API-Schlüssel", &qrz_schluessel);
+    zeile(&g, "Band, falls ein Logbuch es verlangt", &band);
+    zeile(&g, "Betriebsart, falls ein Logbuch sie verlangt", &modus);
+    s.append(&g);
+    s.append(&hinweis("Automatisch loggt beim nächsten Rufzeichen und beim Trennen. Jedes QSO ist als Internetverbindung gekennzeichnet. Passwort und Schlüssel bleiben wie dein EchoLink-Passwort in den Einstellungen auf diesem Rechner."));
+    let k = waagrecht(14);
+    rand(&k, 4, 16, 6);
+    let pruefen = gtk::Button::with_label("VERBINDUNG PRÜFEN");
+    pruefen.set_valign(gtk::Align::Center);
+    let ergebnis = label("", &["klein", "akzent"]);
+    ergebnis.set_wrap(true);
+    ergebnis.set_max_width_chars(46);
+    ergebnis.set_hexpand(true);
+    k.append(&pruefen);
+    k.append(&ergebnis);
+    s.append(&k);
+    {
+        let (n, p, a) = (qrz_nutzer.clone(), qrz_passwort.clone(), qrz_schluessel.clone());
+        pruefen.connect_clicked(move |b| {
+            let (n, p, a) = (n.text().to_string(), p.text().to_string(), a.text().to_string());
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(echolink::qrz::pruefe(&n, &p, &a));
+            });
+            b.set_sensitive(false);
+            ergebnis.set_text("QRZ.com wird gefragt …");
+            let (b, e) = (b.clone(), ergebnis.clone());
+            gtk::glib::timeout_add_local(std::time::Duration::from_millis(150), move || match rx.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => gtk::glib::ControlFlow::Continue,
+                r => {
+                    e.set_text(&r.unwrap_or_else(|_| "Die Prüfung wurde abgebrochen.".into()));
+                    b.set_sensitive(true);
+                    gtk::glib::ControlFlow::Break
+                }
+            });
+        });
+    }
+    stapel.add_named(&s, Some(BEREICHE[4]));
+
     // ── Allgemein
     let s = seite("Allgemein");
     let g = gruppe();
@@ -339,14 +417,6 @@ pub fn oeffne(
     zeile(&g, "Windows-Benachrichtigungen", &melden);
     zeile(&g, "Töne beim Verbinden und Trennen", &toene);
     s.append(&g);
-    s.append(&abschnitt("LOGBUCH-EXPORT (ADIF)"));
-    let g = gruppe();
-    let band = feld(&cfg.adif_banda, 140, "z. B. 2m");
-    let modus = feld(&cfg.adif_modo, 140, "z. B. FM");
-    zeile(&g, "Band", &band);
-    zeile(&g, "Betriebsart", &modus);
-    s.append(&g);
-    s.append(&hinweis("Manche Logbücher, auch QRZ.com, nehmen nur Einträge mit Band und Betriebsart an."));
     s.append(&abschnitt("ÜBER SAXLINK"));
     let g = gruppe();
     zeile(&g, "Version", &label(&format!("{} Testversion", echolink::versao()), &["leise"]));
@@ -363,8 +433,8 @@ pub fn oeffne(
     s.append(&hinweis(
         "© 2026 Daniel Gappel, DA6NEL. Freie Software unter der GPL v3. SaxLink beruht auf LogBeamLink von Octávio Filipe Pereira Gonçalves (CT7BFV) und echolink-tui von KI6UIT. Länder: cty.dat von AD1C. Karte: Natural Earth. Flaggen: Twemoji (CC BY 4.0). EchoLink® ist eine eingetragene Marke von Synergenics, LLC. SaxLink steht mit dem Anbieter in keiner Verbindung.",
     ));
-    stapel.add_named(&s, Some(BEREICHE[4]));
-    stapel.set_visible_child_name(BEREICHE[bereich.min(4)]);
+    stapel.add_named(&s, Some(BEREICHE[5]));
+    stapel.set_visible_child_name(BEREICHE[bereich.min(5)]);
 
     let rechts = senkrecht(10);
     rechts.set_hexpand(true);
@@ -435,6 +505,21 @@ pub fn oeffne(
             n.ptt.vox_nivel = vox_schwelle.value() as f32 / 100.0;
             n.notificacoes = melden.is_active();
             n.sons = toene.is_active();
+            let l = locator.text().trim().to_uppercase();
+            if !l.is_empty() && echolink::qrz::locator(&l).is_none() {
+                return melde("Der Locator unter QSO-Assistent ist ungültig. Beispiel: JO60PU.");
+            }
+            n.assist = AssistCfg {
+                zeigen: zeigen.is_active(),
+                ruf_uebernehmen: uebernehmen.is_active(),
+                nachschlagen: nachschlagen.is_active(),
+                qrz_nutzer: qrz_nutzer.text().trim().to_string(),
+                qrz_passwort: qrz_passwort.text().to_string(),
+                loggen: loggen.get(),
+                hochladen: hochladen.is_active(),
+                qrz_schluessel: qrz_schluessel.text().trim().to_string(),
+                locator: l,
+            };
             n.adif_banda = band.text().trim().to_string();
             n.adif_modo = modus.text().trim().to_string();
             // Anmeldung, Netz und Tongeräte werden nur beim Start eingerichtet

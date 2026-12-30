@@ -40,6 +40,21 @@ pub fn get(url: &str, espera: Duration) -> Result<(u16, String)> {
     Ok((estado, corpo))
 }
 
+/// SaxLink: ein Formular per POST. Die Werte stehen im Inhalt der Anfrage und nie in Adresse oder Fehlermeldung.
+pub fn post_formular(url: &str, felder: &[(&str, &str)], espera: Duration) -> Result<(u16, String)> {
+    let mut r = agente(espera).post(url).send_form(felder.iter().copied()).with_context(|| format!("POST {url}"))?;
+    let estado = r.status().as_u16();
+    let texto = r.body_mut().read_to_string().with_context(|| format!("POST {url}: reading the answer"))?;
+    Ok((estado, texto))
+}
+
+/// SaxLink: eine Datei (Foto), höchstens `max` Bytes.
+pub fn datei(url: &str, max: u64, espera: Duration) -> Result<Vec<u8>> {
+    let mut r = agente(espera).get(url).call().context("Foto")?;
+    anyhow::ensure!(r.status().as_u16() == 200, "HTTP {}", r.status().as_u16());
+    Ok(r.body_mut().with_config().limit(max).read_to_vec()?)
+}
+
 /// A JSON body sent with POST, with extra headers; the answer and its HTTP status.
 pub fn post_json(url: &str, cabecalhos: &[(&str, &str)], corpo: &str, espera: Duration) -> Result<(u16, String)> {
     let mut pedido = agente(espera).post(url);
@@ -50,4 +65,33 @@ pub fn post_json(url: &str, cabecalhos: &[(&str, &str)], corpo: &str, espera: Du
     let estado = r.status().as_u16();
     let texto = r.body_mut().read_to_string().with_context(|| format!("POST {url}: reading the answer"))?;
     Ok((estado, texto))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// Das Passwort steht im Inhalt der Anfrage und nicht in der Adresse.
+    #[test]
+    fn formular_per_post() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/xml", l.local_addr().unwrap());
+        let t = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut b = Vec::new();
+            let mut puffer = [0u8; 2048];
+            while !String::from_utf8_lossy(&b).contains("ADIF=") {
+                let n = s.read(&mut puffer).unwrap();
+                b.extend_from_slice(&puffer[..n]);
+            }
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nRESULT=OK").unwrap();
+            String::from_utf8_lossy(&b).to_string()
+        });
+        let r = post_formular(&url, &[("password", "ge&heim ü"), ("ADIF", "<CALL:7>DL2DEMO")], Duration::from_secs(5)).unwrap();
+        assert_eq!(r, (200, "RESULT=OK".to_string()));
+        let a = t.join().unwrap();
+        assert!(a.starts_with("POST /xml HTTP/1.1") && !a.lines().next().unwrap().contains("password"));
+        assert!(a.contains("application/x-www-form-urlencoded") && a.contains("password=ge%26heim+%C3%BC") | a.contains("password=ge%26heim%20%C3%BC"), "{a}");
+    }
 }

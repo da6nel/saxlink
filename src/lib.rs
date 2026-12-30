@@ -14,6 +14,7 @@ pub mod log;
 pub mod msg;
 pub mod net;
 pub mod proxy;
+pub mod qrz;
 pub mod qso;
 pub mod rede;
 pub mod roger;

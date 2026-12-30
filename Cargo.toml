@@ -1,6 +1,6 @@
 [package]
 name = "saxlink"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "SaxLink, ein Programm für das EchoLink®-Netz"
 license = "GPL-3.0-or-later"
@@ -24,7 +24,7 @@ base64ct = { version = "1", features = ["alloc"] }
 cpal = "0.15"
 dirs = "7.0.0"
 flate2 = "1.1.10"
-gtk = { version = "0.9", package = "gtk4", features = ["v4_12"] }
+gtk = { version = "0.9", package = "gtk4", features = ["v4_14"] }
 md5 = "0.8.1"
 nnnoiseless = { version = "0.5", default-features = false }
 rsa = { version = "0.9", features = ["getrandom"] }

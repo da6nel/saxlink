@@ -141,6 +141,66 @@ impl CqCfg {
     }
 }
 
+/// SaxLink: Wie QSOs aus dem Assistenten ins Logbuch kommen.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Loggen {
+    Aus,
+    #[default]
+    Knopf,
+    Automatisch,
+}
+
+/// SaxLink: der QSO-Assistent mit QRZ.com und Logbuch.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[serde(default)]
+pub struct AssistCfg {
+    /// Die rechte Leiste ist beim Start offen.
+    pub zeigen: bool,
+    /// Bei Einzelstationen das Rufzeichen aus der Verbindung übernehmen.
+    pub ruf_uebernehmen: bool,
+    pub nachschlagen: bool,
+    pub qrz_nutzer: String,
+    pub qrz_passwort: String,
+    pub loggen: Loggen,
+    pub hochladen: bool,
+    pub qrz_schluessel: String,
+    /// Eigener Locator für Entfernung und Richtung; leer = über das eigene Rufzeichen bei QRZ.com.
+    pub locator: String,
+}
+
+impl Default for AssistCfg {
+    fn default() -> Self {
+        AssistCfg {
+            zeigen: true,
+            ruf_uebernehmen: false,
+            nachschlagen: true,
+            qrz_nutzer: String::new(),
+            qrz_passwort: String::new(),
+            loggen: Loggen::Knopf,
+            hochladen: true,
+            qrz_schluessel: String::new(),
+            locator: String::new(),
+        }
+    }
+}
+
+/// Ohne Passwort und Schlüssel, damit sie nie in ein Protokoll geraten.
+impl std::fmt::Debug for AssistCfg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AssistCfg").field("nachschlagen", &self.nachschlagen).field("loggen", &self.loggen).finish_non_exhaustive()
+    }
+}
+
+/// SaxLink: das Menü links.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct MenueCfg {
+    pub ausgeblendet: bool,
+    /// Zusätzliche Länder unter REGION (ISO-Codes).
+    pub laender: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Config {
     /// Your validated EchoLink callsign, without -L/-R for a personal station.
@@ -211,6 +271,10 @@ pub struct Config {
     pub testar_rede: bool,
     #[serde(default, skip_serializing_if = "CqCfg::padrao")]
     pub cq: CqCfg,
+    #[serde(default)]
+    pub assist: AssistCfg,
+    #[serde(default)]
+    pub menue: MenueCfg,
 }
 
 impl Config {
@@ -242,6 +306,8 @@ impl Config {
             rede_vista: 0,
             testar_rede: false,
             cq: CqCfg::default(),
+            assist: AssistCfg::default(),
+            menue: MenueCfg::default(),
         }
     }
 

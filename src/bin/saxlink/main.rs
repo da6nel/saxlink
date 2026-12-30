@@ -8,6 +8,7 @@
 
 mod adif;
 mod agenda;
+mod assist;
 mod chamada_cq;
 mod demo;
 mod einstellungen;
@@ -16,10 +17,12 @@ mod klangleiste;
 #[cfg(windows)]
 mod letra;
 mod mapa;
+mod menue;
 mod netztest;
 mod paises;
 mod paises_nomes;
 mod paises_tabela;
+mod qsolog;
 mod stil;
 mod textos;
 mod vigia;
@@ -27,13 +30,14 @@ mod zeichnen;
 
 use echolink::audio;
 use echolink::config::{self, Config, ModoPtt};
-use echolink::directory::{Kind, Station};
+use echolink::directory::Station;
 use echolink::net::Route;
 use echolink::qso::{PortBusy, Recusa, State, TX_LIMIT};
 use echolink::session::{DirState, Entry, Notice, Notifier, Session, Update, conferencia};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use historico::Contacto;
+use menue::{Auswahl, Ort, Zahlen};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
@@ -57,18 +61,11 @@ const TON_GETRENNT: &[(f32, u32)] = &[(784.0, 90), (523.0, 140)];
 const TON_ALARM: &[(f32, u32)] = &[(880.0, 90), (0.0, 50), (1175.0, 120)];
 const TON_RUNDE: &[(f32, u32)] = &[(660.0, 120), (0.0, 60), (660.0, 120), (0.0, 60), (880.0, 160)];
 
-const LEISTE: [&str; 3] = ["KLANG", "NACHRICHTEN", "DETAILS"];
-const BEREICHE: [&str; 4] = ["STATIONEN", "KARTE", "LOGBUCH", "RUNDEN"];
+const LEISTE: [&str; 4] = ["QSO-ASSIST", "KLANG", "NACHRICHTEN", "DETAILS"];
+/// Die Seiten neben dem Menü.
+const BEREICHE: [&str; 4] = ["LISTE", "KARTE", "LOGBUCH", "RUNDEN"];
 
-#[derive(Clone, Copy, PartialEq)]
-enum Filter {
-    Alle,
-    Favoriten,
-    Relais,
-    Konferenzen,
-}
-
-struct Qso {
+struct Verbindung {
     ruf: String,
     node: u32,
     beginn_utc: i64,
@@ -88,7 +85,7 @@ struct Zustand {
     vox: bool,
     vox_bis: Option<Instant>,
     empfang_ende: Option<Instant>,
-    qso: Option<Qso>,
+    qso: Option<Verbindung>,
     logbuch: Vec<Contacto>,
     liste_neu_um: Option<Instant>,
     vorige_liste: Option<vigia::Retrato>,
@@ -98,27 +95,38 @@ struct Zustand {
     /// Ungelesene Nachrichten.
     neu: bool,
     sichern_um: Option<Instant>,
-    filter: Filter,
-    land: Option<String>,
+    auswahl: Auswahl,
+    /// Die aufgeklappte Region.
+    offen: Option<Ort>,
+    nur_freie: bool,
+    zahlen: Zahlen,
+    log_qsos: bool,
     suche: String,
     analyse: Analyse,
 }
 
 struct App {
+    /// Kleiner Bildschirm: engere Spalten.
+    schmal: bool,
     fenster: gtk::ApplicationWindow,
     punkt: gtk::Box,
     rufzeichen: gtk::Label,
-    bereiche: Wahl,
-    b_nachrichten: gtk::Button,
-    b_klang: gtk::Button,
+    b_menue: gtk::Button,
+    b_leiste: gtk::Button,
+    menue: menue::Menue,
     stapel: gtk::Stack,
     mitte: gtk::Box,
     leiste: gtk::Box,
     leiste_stapel: gtk::Stack,
     leiste_wahl: Wahl,
     // Stationen
+    titel: gtk::Label,
+    untertitel: gtk::Label,
+    b_land: gtk::Button,
     suche: gtk::SearchEntry,
-    land: gtk::Button,
+    b_frei: gtk::ToggleButton,
+    listen: gtk::Stack,
+    laender: gtk::ListBox,
     liste: gio::ListStore,
     sieb: gtk::CustomFilter,
     gesiebt: gtk::FilterListModel,
@@ -145,6 +153,7 @@ struct App {
     log_leer: gtk::Label,
     runden: Rc<agenda::Pagina>,
     // Leiste
+    assist: Rc<assist::Assist>,
     dabei: gtk::Label,
     chat: gtk::ListBox,
     chat_rolle: gtk::ScrolledWindow,
@@ -499,12 +508,120 @@ impl App {
         let z = self.z.borrow();
         let Some(s) = z.sitzung.as_ref() else { return };
         let (fav, rest): (Vec<&Station>, Vec<&Station>) = s.stations.iter().partition(|x| s.is_favorite(&x.callsign));
+        let zahlen = menue::zaehle(&s.stations);
         let v: Vec<glib::BoxedAnyObject> = fav.into_iter().chain(rest).map(|x| glib::BoxedAnyObject::new(x.clone())).collect();
-        let n = v.len();
         drop(z);
+        self.z.borrow_mut().zahlen = zahlen;
         // die Liste fragt beim Füllen das Sieb, und das liest den Zustand
         self.liste.splice(0, self.liste.n_items(), &v);
-        self.suche.set_placeholder_text(Some(&if n > 0 { format!("{} Stationen durchsuchen", tausender(n)) } else { "Suchen".into() }));
+        self.zeige_auswahl();
+    }
+
+    fn heimat(&self) -> String {
+        self.z.borrow().sitzung.as_ref().and_then(|s| paises::codigo(&s.cfg.callsign)).unwrap_or("DE").to_string()
+    }
+
+    fn waehle(self: &Rc<Self>, a: Auswahl) {
+        {
+            let mut z = self.z.borrow_mut();
+            if let Auswahl::Stationen(o, art) = &a {
+                let kopf = art.is_none() && *o != Ort::Welt;
+                // ein zweiter Klick auf die Region klappt sie zu
+                let zu = kopf && z.offen.as_ref() == Some(o) && z.auswahl == a;
+                if zu {
+                    z.offen = None;
+                } else if *o != Ort::Welt {
+                    z.offen = Some(o.clone());
+                }
+            }
+            z.auswahl = a.clone();
+            z.suche.clear();
+        }
+        self.suche.set_text("");
+        self.zeige_bereich(match a {
+            Auswahl::Karte => 1,
+            Auswahl::Logbuch => 2,
+            Auswahl::Runden => 3,
+            _ => 0,
+        });
+        self.siebe();
+    }
+
+    /// Menü, Überschrift und Länderliste nach der aktuellen Auswahl.
+    fn zeige_auswahl(&self) {
+        let heimat = self.heimat();
+        let z = self.z.borrow();
+        let Some(s) = z.sitzung.as_ref() else { return };
+        let (titel, unter) = match &z.auswahl {
+            Auswahl::Stationen(o, art) => {
+                let i = menue::ARTEN.iter().position(|(a, _)| a == art).unwrap_or(0);
+                let m = z.zahlen.von(o)[i];
+                let n = tausender(m);
+                (menue::ortsname(o).to_uppercase(), if i == 0 { format!("{n} Station{}", if m == 1 { "" } else { "en" }) } else { format!("{}, {n} online", menue::ARTEN[i].1) })
+            }
+            Auswahl::Laender => ("ALLE LÄNDER".into(), format!("{} Länder mit Stationen online", z.zahlen.laender.len())),
+            Auswahl::Favoriten => ("FAVORITEN".into(), "Deine gemerkten Stationen, die online sind".into()),
+            Auswahl::Alarme => ("ALARME".into(), "SaxLink meldet sich, wenn sie kommen, gehen oder frei werden".into()),
+            _ => (String::new(), String::new()),
+        };
+        text(&self.titel, &titel);
+        text(&self.untertitel, &unter);
+        let land = match &z.auswahl {
+            Auswahl::Stationen(Ort::Land(l), _) if *l != heimat => Some(l),
+            _ => None,
+        };
+        self.b_land.set_visible(land.is_some());
+        self.b_land.set_label(if land.is_some_and(|l| s.cfg.menue.laender.contains(l)) { "AUS DEM MENÜ" } else { "INS MENÜ" });
+        self.b_frei.set_visible(z.auswahl != Auswahl::Laender);
+        self.listen.set_visible_child_name(if z.auswahl == Auswahl::Laender { "laender" } else { "stationen" });
+        // ein gewähltes Land steht im Menü, solange es gewählt ist
+        let mut laender = s.cfg.menue.laender.clone();
+        if let Some(l) = land.filter(|l| !laender.contains(l)) {
+            laender.push(l.clone());
+        }
+        self.menue.zeige(&menue::Stand {
+            zahlen: &z.zahlen,
+            auswahl: &z.auswahl,
+            offen: z.offen.as_ref(),
+            heimat: &heimat,
+            laender: &laender,
+            favoriten: s.stations.iter().filter(|x| s.is_favorite(&x.callsign)).count(),
+            alarme: s.cfg.alarmes.len(),
+            qsos: self.assist.anzahl(),
+            runden: s.cfg.agenda.len(),
+        });
+        if z.auswahl == Auswahl::Laender {
+            while let Some(r) = self.laender.row_at_index(0) {
+                self.laender.remove(&r);
+            }
+            let mut v: Vec<(&str, &'static str, usize)> =
+                z.zahlen.laender.iter().filter_map(|(c, n)| paises::nome(c).map(|name| (name, *c, n[0]))).filter(|(n, _, _)| n.to_lowercase().contains(&z.suche)).collect();
+            v.sort_by_key(|(n, _, _)| n.to_lowercase().replace('ä', "a").replace('ö', "o").replace('ü', "u"));
+            for (name, c, n) in v {
+                let k = waagrecht(10);
+                k.add_css_class("land");
+                k.append(&gtk::Label::new(Some(&paises::bandeira(c))));
+                let l = label(name, &[]);
+                l.set_hexpand(true);
+                k.append(&l);
+                k.append(&label(&tausender(n), &["leise", "klein"]));
+                let zeile = gtk::ListBoxRow::builder().child(&k).build();
+                zeile.set_widget_name(c);
+                self.laender.append(&zeile);
+            }
+        }
+    }
+
+    fn land_merken(&self) {
+        let Auswahl::Stationen(Ort::Land(l), _) = self.z.borrow().auswahl.clone() else { return };
+        self.merke(|c| {
+            if c.menue.laender.contains(&l) {
+                c.menue.laender.retain(|x| *x != l);
+            } else {
+                c.menue.laender.push(l.clone());
+            }
+        });
+        self.zeige_auswahl();
     }
 
     /// Zeichnet die Zeile einer Station neu (GTK zeichnet nur bei einem neuen Objekt).
@@ -518,24 +635,19 @@ impl App {
 
     fn siebe(&self) {
         self.sieb.changed(gtk::FilterChange::Different);
-        let z = self.z.borrow();
-        self.land.set_visible(z.land.is_some());
-        if let Some(l) = &z.land {
-            self.land.set_label(&format!("{} {}  ✕", paises::bandeira(l), paises::nome(l).unwrap_or(l)));
-        }
+        self.zeige_auswahl();
     }
 
     fn passt(&self, st: &Station) -> bool {
         let Ok(z) = self.z.try_borrow() else { return true };
-        let art = match z.filter {
-            Filter::Alle => true,
-            Filter::Favoriten => z.sitzung.as_ref().is_some_and(|s| s.is_favorite(&st.callsign)),
-            Filter::Relais => st.kind() == Kind::Repeater,
-            Filter::Konferenzen => st.kind() == Kind::Conference,
+        let da = match z.auswahl {
+            Auswahl::Favoriten => z.sitzung.as_ref().is_some_and(|s| s.is_favorite(&st.callsign)),
+            Auswahl::Alarme => z.sitzung.as_ref().is_some_and(|s| s.cfg.alarmes.contains(&vigia::chave(&st.callsign))),
+            _ => z.auswahl.passt(st),
         };
-        let land = z.land.as_deref().is_none_or(|l| paises::codigo(&st.callsign) == Some(l));
         let q = &z.suche;
-        art && land && (q.is_empty() || st.callsign.to_lowercase().contains(q) || st.description.to_lowercase().contains(q) || st.id.to_string() == *q)
+        da && !(z.nur_freie && st.busy)
+            && (q.is_empty() || st.callsign.to_lowercase().contains(q) || st.description.to_lowercase().contains(q) || st.id.to_string() == *q)
     }
 
     fn favorit(&self, ruf: &str) {
@@ -556,13 +668,35 @@ impl App {
         });
         self.hinweise(&if hat { format!("Kein Alarm mehr für {k}.") } else { format!("SaxLink meldet sich, wenn {k} kommt, geht oder frei wird.") });
         self.zeile_neu(ruf);
+        self.siebe();
     }
 
     fn fuelle_logbuch(&self) {
         let z = self.z.borrow();
-        let v: Vec<glib::BoxedAnyObject> = z.logbuch.iter().map(|c| glib::BoxedAnyObject::new(c.clone())).collect();
+        let v: Vec<LogZeile> = if z.log_qsos {
+            self.assist
+                .qsos()
+                .iter()
+                .map(|q| LogZeile {
+                    id: q.id,
+                    beginn: q.beginn,
+                    ruf: q.ruf.clone(),
+                    mitte: [q.name.as_str(), q.qth.as_str(), q.notiz.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "),
+                    rechts: match q.qrz {
+                        qsolog::Qrz::Nein => String::new(),
+                        qsolog::Qrz::Offen => "QRZ offen".into(),
+                        qsolog::Qrz::Fertig => "bei QRZ".into(),
+                    },
+                })
+                .collect()
+        } else {
+            z.logbuch.iter().map(|c| LogZeile { id: 0, beginn: c.inicio, ruf: c.indicativo.clone(), mitte: String::new(), rechts: historico::duracao(c.duracao) }).collect()
+        };
+        let qsos = z.log_qsos;
         drop(z);
+        text(&self.log_leer, if qsos { "Noch keine QSOs geloggt. Das geht rechts im QSO-ASSIST." } else { "Noch keine Verbindungen. Sie erscheinen hier von selbst." });
         self.log_leer.set_visible(v.is_empty());
+        let v: Vec<glib::BoxedAnyObject> = v.into_iter().map(glib::BoxedAnyObject::new).collect();
         self.log_liste.splice(0, self.log_liste.n_items(), &v);
     }
 
@@ -585,10 +719,9 @@ impl App {
 
     fn zeige_bereich(&self, i: usize) {
         self.stapel.set_visible_child_name(BEREICHE[i]);
-        self.bereiche.zeige(Some(i));
         // bei Karte, Logbuch und Runden gehört der Platz dem Inhalt; die Verbindung rückt nach rechts
         self.stapel.set_hexpand(i > 0);
-        self.stapel.set_width_request(if i > 0 { 420 } else { 320 });
+        self.stapel.set_width_request(if i > 0 { 360 } else if self.schmal { 290 } else { 316 });
         self.mitte.set_hexpand(i == 0);
         klasse(&self.mitte, "leiste", i > 0);
         match i {
@@ -604,7 +737,7 @@ impl App {
         if let Some(i) = i {
             self.leiste_stapel.set_visible_child_name(LEISTE[i]);
             self.leiste_wahl.zeige(Some(i));
-            if i == 1 {
+            if i == 2 {
                 self.z.borrow_mut().neu = false;
                 self.chat_feld.grab_focus();
             }
@@ -613,15 +746,21 @@ impl App {
     }
 
     fn leisten_knoepfe(&self) {
-        let offen = self.leiste.is_visible().then(|| self.leiste_stapel.visible_child_name()).flatten();
-        for (b, n) in [(&self.b_klang, LEISTE[0]), (&self.b_nachrichten, LEISTE[1])] {
-            klasse(b, "an", offen.as_deref() == Some(n));
-        }
         let neu = self.z.borrow().neu;
-        let t = if neu { "NACHRICHTEN  ●" } else { "NACHRICHTEN" };
-        if self.b_nachrichten.label().as_deref() != Some(t) {
-            self.b_nachrichten.set_label(t);
+        self.leiste_wahl.beschrifte(2, if neu { "NACHRICHTEN ●" } else { "NACHRICHTEN" });
+        let t = if neu && !self.leiste.is_visible() { "SEITENLEISTE ●" } else { "SEITENLEISTE" };
+        if self.b_leiste.label().as_deref() != Some(t) {
+            self.b_leiste.set_label(t);
         }
+        klasse(&self.b_leiste, "gedrueckt", self.leiste.is_visible());
+        klasse(&self.b_menue, "gedrueckt", self.menue.raiz.is_visible());
+    }
+
+    fn menue_umschalten(&self) {
+        let zeigen = !self.menue.raiz.is_visible();
+        self.menue.raiz.set_visible(zeigen);
+        self.leisten_knoepfe();
+        self.merke(|c| c.menue.ausgeblendet = !zeigen);
     }
 
     fn sende_nachricht(&self) {
@@ -710,7 +849,7 @@ impl App {
                     let (von, t) = c.split_once('>').unwrap_or(("", c));
                     let eigen = von.eq_ignore_ascii_case(&ich);
                     self.blase(Some(von), t.trim(), eigen);
-                    let offen = self.leiste.is_visible() && self.leiste_stapel.visible_child_name().as_deref() == Some(LEISTE[1]);
+                    let offen = self.leiste.is_visible() && self.leiste_stapel.visible_child_name().as_deref() == Some(LEISTE[2]);
                     if !eigen && !offen {
                         self.z.borrow_mut().neu = true;
                         self.leisten_knoepfe();
@@ -753,6 +892,32 @@ impl App {
             }
         }
         self.meldungen();
+        let (verbunden, leute) = {
+            let z = self.z.borrow();
+            let s = z.sitzung.as_ref().unwrap();
+            match &s.state {
+                State::Connected { callsign, .. } => {
+                    let node = s.find(callsign).map_or(0, |x| x.id);
+                    let mut v: Vec<(String, bool)> = match conferencia(&s.remote_conf) {
+                        Some(c) => c.estacoes.iter().filter(|(r, _, _)| !r.ends_with("-R") && !r.starts_with('*')).map(|(r, _, a)| (r.clone(), *a)).collect(),
+                        None => assist::rufzeichen(&s.remote_info),
+                    };
+                    let einzeln = !callsign.starts_with('*') && !callsign.ends_with("-R") && !callsign.ends_with("-L");
+                    if einzeln && !v.iter().any(|(r, _)| r == callsign) {
+                        v.insert(0, (callsign.clone(), false));
+                    }
+                    (Some((callsign.clone(), node)), v)
+                }
+                _ => (None, Vec::new()),
+            }
+        };
+        if let Some(t) = self.assist.schritt(verbunden, leute) {
+            self.hinweise(&t);
+        }
+        if self.assist.geaendert.replace(false) {
+            self.fuelle_logbuch();
+            self.zeige_auswahl();
+        }
         self.cq_schritt();
         self.vox_schritt();
         self.runden_schritt();
@@ -815,7 +980,7 @@ impl App {
             }
             if let Some(ruf) = &neu {
                 let node = z.sitzung.as_ref().and_then(|s| s.find(ruf)).map_or(0, |x| x.id);
-                z.qso = Some(Qso { ruf: ruf.clone(), node, beginn_utc: jetzt_utc(), seit: Instant::now() });
+                z.qso = Some(Verbindung { ruf: ruf.clone(), node, beginn_utc: jetzt_utc(), seit: Instant::now() });
             }
         }
         for r in alt.iter().map(|q| &q.ruf).chain(neu.iter()) {
@@ -924,7 +1089,7 @@ impl App {
         let z = &mut *z;
         let Some(s) = z.sitzung.as_ref() else {
             text(&self.lage, "Nicht angemeldet");
-            text(&self.gross, "SaxLink");
+            text(&self.gross, "SAXLINK");
             text(&self.ort, "Trage in den Einstellungen dein Rufzeichen ein.");
             klasse(&self.lage, "aus", true);
             self.b_cq.set_sensitive(false);
@@ -958,8 +1123,9 @@ impl App {
         let sendezeit = s.tx_since.map(|t| t.elapsed()).unwrap_or_default();
         let (lage, zeile, gross, ort) = match &s.state {
             State::Idle => {
-                let hinweis = if matches!(s.dir_state, DirState::Error) { "Prüfe Rufzeichen, Passwort und Internetverbindung." } else if s.stations.is_empty() { "Die Stationsliste kommt gleich." } else { "Wähle links eine Station." };
-                (Lage::Getrennt, if s.dir_ok { "Nicht verbunden".to_string() } else { anmeldung.to_string() }, if s.dir_ok { "Bereit" } else { "Offline" }.to_string(), hinweis.to_string())
+                let hinweis = if matches!(s.dir_state, DirState::Error) { "Prüfe Rufzeichen, Passwort und Internetverbindung." } else if s.stations.is_empty() { "Die Stationsliste kommt gleich." } else { "Wähle eine Station aus der Liste." };
+                let laeuft = !s.dir_ok && matches!(s.dir_state, DirState::LoggingIn);
+                (Lage::Getrennt, if s.dir_ok { "Nicht verbunden".to_string() } else if laeuft { "Verbindung zum EchoLink-Netz".into() } else { anmeldung.to_string() }, if s.dir_ok { "BEREIT" } else if laeuft { "ANMELDUNG" } else { "OFFLINE" }.to_string(), hinweis.to_string())
             }
             State::Connecting { label, .. } => {
                 let ruf = label.split(' ').next().unwrap_or("").to_string();
@@ -1088,6 +1254,9 @@ impl App {
                 glib::idle_add_local_once(move || f.close());
                 return;
             }
+            if let Some(t) = app.assist.setze(&n) {
+                app.hinweise(&t);
+            }
             let mut z = app.z.borrow_mut();
             if let Some(s) = z.sitzung.as_mut() {
                 let sh = &s.audio.shared;
@@ -1197,31 +1366,69 @@ fn station_fabrik(app: Weak<App>) -> gtk::SignalListItemFactory {
     f
 }
 
-fn log_fabrik() -> gtk::SignalListItemFactory {
+/// Eine Zeile im Logbuch: ein geloggtes QSO (id nicht 0) oder eine Verbindung.
+#[derive(Clone)]
+struct LogZeile {
+    id: i64,
+    beginn: i64,
+    ruf: String,
+    mitte: String,
+    rechts: String,
+}
+
+fn log_fabrik(app: Weak<App>) -> gtk::SignalListItemFactory {
     let f = gtk::SignalListItemFactory::new();
-    f.connect_setup(|_, i| {
+    f.connect_setup(move |_, i| {
+        let i = i.downcast_ref::<gtk::ListItem>().unwrap();
         let k = waagrecht(12);
         k.add_css_class("zeile-log");
-        for (b, kl) in [(190, "leise"), (30, ""), (0, "mono"), (90, "leise")] {
+        for (b, kl) in [(112, "leise"), (24, ""), (112, "mono"), (0, "leise"), (64, "leise")] {
             let l = label("", &[]);
             if !kl.is_empty() {
                 l.add_css_class(kl);
             }
-            if b == 0 { l.set_hexpand(true) } else { l.set_width_request(b) }
+            if b == 0 {
+                l.set_hexpand(true);
+                l.set_ellipsize(pango::EllipsizeMode::End);
+            } else {
+                l.set_width_request(b);
+            }
             k.append(&l);
         }
         k.last_child().and_downcast::<gtk::Label>().unwrap().set_xalign(1.0);
-        i.downcast_ref::<gtk::ListItem>().unwrap().set_child(Some(&k));
+        i.set_child(Some(&k));
+        let g = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
+        let (a, i2, k2) = (app.clone(), i.downgrade(), k.downgrade());
+        g.connect_pressed(move |_, _, x, y| {
+            let (Some(a), Some(k)) = (a.upgrade(), k2.upgrade()) else { return };
+            let Some(z) = i2.upgrade().and_then(|i| i.item()).and_then(|o| objekt::<LogZeile>(&o)).filter(|z| z.id != 0) else { return };
+            let p = gtk::Popover::new();
+            p.set_has_arrow(false);
+            p.set_parent(&k);
+            p.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            let b = gtk::Button::new();
+            b.set_child(Some(&label(&format!("QSO mit {} hier löschen", z.ruf), &[])));
+            b.set_tooltip_text(Some("Im QRZ-Logbuch bleibt es stehen"));
+            let p2 = p.clone();
+            b.connect_clicked(move |_| {
+                p2.popdown();
+                if let Err(e) = a.assist.loesche(z.id) {
+                    a.hinweise(&format!("Das QSO ließ sich nicht löschen: {e}"));
+                }
+            });
+            p.set_child(Some(&b));
+            p.connect_closed(|p| {
+                let p = p.clone();
+                glib::idle_add_local_once(move || p.unparent());
+            });
+            p.popup();
+        });
+        k.add_controller(g);
     });
     f.connect_bind(|_, i| {
         let i = i.downcast_ref::<gtk::ListItem>().unwrap();
-        let (Some(c), Some(k)) = (i.item().and_then(|o| objekt::<Contacto>(&o)), i.child()) else { return };
-        let texte = [
-            utc(c.inicio, "%d.%m.%Y  %H:%M UTC"),
-            paises::bandeira_de(&c.indicativo),
-            c.indicativo.clone(),
-            historico::duracao(c.duracao),
-        ];
+        let (Some(z), Some(k)) = (i.item().and_then(|o| objekt::<LogZeile>(&o)), i.child()) else { return };
+        let texte = [utc(z.beginn, "%d.%m.%Y %H:%M"), paises::bandeira_de(&z.ruf), z.ruf, z.mitte, z.rechts];
         let mut w = k.first_child();
         for t in texte {
             if let Some(l) = w.and_downcast_ref::<gtk::Label>() {
@@ -1263,6 +1470,10 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
     };
     let ton_cfg = if demo { demo_cfg.audio.clone() } else { geladen.as_ref().map(|c| c.audio.clone()).unwrap_or_default() };
 
+    // Auf kleinen Bildschirmen rücken die Spalten enger zusammen, sonst passt das Fenster nicht hinein
+    let breite = gdk::Display::default().and_then(|d| d.monitors().item(0)).and_downcast::<gdk::Monitor>().map_or(1920, |m| m.geometry().width());
+    let schmal = breite < 1500;
+
     let app = Rc::new_cyclic(|schwach: &Weak<App>| {
         // Jeder Rückruf holt sich die App erst, wenn er gebraucht wird
         macro_rules! ruf {
@@ -1271,7 +1482,8 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
                 move |$($p $(: $t)?),*| { if let Some($a) = w.upgrade() { $k } }
             }};
         }
-        let fenster = gtk::ApplicationWindow::builder().application(gapp).title("SaxLink").default_width(1180).default_height(780).build();
+        let fenster = gtk::ApplicationWindow::builder().application(gapp).title("SaxLink").default_width(1280).default_height(780).build();
+        fenster.maximize();
 
         // Kopfzeile
         let kopf = gtk::HeaderBar::new();
@@ -1287,9 +1499,6 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         ich.append(&rufzeichen);
         links.append(&ich);
         kopf.pack_start(&links);
-        let bereiche = Wahl::neu("segmente", &BEREICHE, Some(0), ruf!(|a, i| a.zeige_bereich(i)));
-        bereiche.kasten.set_valign(gtk::Align::Center);
-        kopf.set_title_widget(Some(&bereiche.kasten));
         let knopf = |t: &str| {
             let b = gtk::Button::with_label(t);
             b.set_focus_on_click(false);
@@ -1302,47 +1511,81 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         b_einst.set_focus_on_click(false);
         b_einst.set_tooltip_text(Some("Einstellungen"));
         b_einst.connect_clicked(ruf!(|a, _| a.einstellungen(0, false)));
-        let (b_nachrichten, b_klang) = (knopf("NACHRICHTEN"), knopf("KLANG"));
+        let b_menue = knopf("REGIONEN");
+        b_menue.set_tooltip_text(Some("Menü mit Regionen ein- oder ausblenden"));
+        b_menue.connect_clicked(ruf!(|a, _| a.menue_umschalten()));
+        links.append(&b_menue);
+        let b_leiste = knopf("SEITENLEISTE");
+        b_leiste.set_tooltip_text(Some("QSO-ASSIST, KLANG, NACHRICHTEN und DETAILS ein- oder ausblenden"));
+        b_leiste.connect_clicked(ruf!(|a, _| {
+            let i = LEISTE.iter().position(|n| a.leiste_stapel.visible_child_name().as_deref() == Some(*n)).unwrap_or(0);
+            a.zeige_leiste(if a.leiste.is_visible() { None } else { Some(i) });
+        }));
+        kopf.set_title_widget(Some(&waagrecht(0)));
         kopf.pack_end(&b_einst);
-        for (i, b) in [(0, &b_klang), (1, &b_nachrichten)] {
-            b.connect_clicked(ruf!(|a, b| a.zeige_leiste(if b.has_css_class("an") { None } else { Some(i) })));
-            kopf.pack_end(b);
-        }
+        kopf.pack_end(&b_leiste);
         fenster.set_titlebar(Some(&kopf));
 
         let raiz = waagrecht(0);
-        // ── Links: Stationen, Karte, Logbuch, Runden
+        // ── Ganz links: das Menü
+        let menue = menue::neu(ruf!(|a, x: Auswahl| a.waehle(x)));
+        menue.raiz.set_width_request(if schmal { 200 } else { 224 });
+        raiz.append(&menue.raiz);
+
+        // ── Daneben: Stationen, Karte, Logbuch oder Runden
         let stapel = gtk::Stack::new();
-        stapel.set_width_request(320);
+        stapel.set_width_request(if schmal { 290 } else { 316 });
         stapel.set_hexpand(false);
         stapel.set_hhomogeneous(false);
         stapel.add_css_class("leiste");
         stapel.add_css_class("links");
 
+        let seite = senkrecht(0);
         let sp = senkrecht(12);
-        rand(&sp, 16, 14, 14);
+        rand(&sp, 16, 12, 8);
+        sp.set_vexpand(true);
+        let k = waagrecht(8);
+        rand(&k, 0, 12, 0);
+        let t = senkrecht(1);
+        t.set_hexpand(true);
+        let titel = label("", &["auswahl-titel"]);
+        let untertitel = label("", &["hinweis"]);
+        for l in [&titel, &untertitel] {
+            l.set_wrap(true);
+            t.append(l);
+        }
+        let b_land = knopf("INS MENÜ");
+        b_land.set_valign(gtk::Align::Start);
+        b_land.set_tooltip_text(Some("Dieses Land dauerhaft unter REGION zeigen"));
+        b_land.set_visible(false);
+        b_land.connect_clicked(ruf!(|a, _| a.land_merken()));
+        k.append(&t);
+        k.append(&b_land);
+        sp.append(&k);
+        let k = waagrecht(6);
         let suche = gtk::SearchEntry::new();
         suche.add_css_class("suche");
         suche.set_placeholder_text(Some("Suchen"));
+        suche.set_hexpand(true);
+        suche.set_width_chars(8);
         suche.connect_search_changed(ruf!(|a, e| {
-            a.z.borrow_mut().suche = e.text().trim().to_lowercase();
+            let neu = e.text().trim().to_lowercase();
+            if a.z.borrow().suche != neu {
+                a.z.borrow_mut().suche = neu;
+                a.siebe();
+            }
+        }));
+        let b_frei = gtk::ToggleButton::with_label("NUR FREIE");
+        b_frei.add_css_class("frei");
+        b_frei.set_focus_on_click(false);
+        b_frei.set_tooltip_text(Some("Besetzte Stationen ausblenden"));
+        b_frei.connect_toggled(ruf!(|a, b| {
+            a.z.borrow_mut().nur_freie = b.is_active();
             a.siebe();
         }));
-        sp.append(&suche);
-        let filter = Wahl::neu("filter", &["ALLE", "FAVORITEN", "RELAIS", "KONFERENZEN"], Some(0), ruf!(|a, i| {
-            a.z.borrow_mut().filter = [Filter::Alle, Filter::Favoriten, Filter::Relais, Filter::Konferenzen][i];
-            a.siebe();
-        }));
-        sp.append(&filter.kasten);
-        let land = gtk::Button::new();
-        land.set_visible(false);
-        land.set_halign(gtk::Align::Start);
-        land.set_tooltip_text(Some("Wieder alle Länder zeigen"));
-        land.connect_clicked(ruf!(|a, _| {
-            a.z.borrow_mut().land = None;
-            a.siebe();
-        }));
-        sp.append(&land);
+        k.append(&suche);
+        k.append(&b_frei);
+        sp.append(&k);
         let liste = gio::ListStore::new::<glib::BoxedAnyObject>();
         let w = schwach.clone();
         let sieb = gtk::CustomFilter::new(move |o| match (w.upgrade(), objekt::<Station>(o)) {
@@ -1361,19 +1604,36 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         leer.set_visible(false);
         leer.set_margin_start(12);
         sp.append(&leer);
-        sp.append(&gtk::ScrolledWindow::builder().child(&lv).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+        let laender = gtk::ListBox::new();
+        laender.add_css_class("laender");
+        laender.set_selection_mode(gtk::SelectionMode::None);
+        laender.connect_row_activated(ruf!(|a, _, z| {
+            let l = z.widget_name().to_string();
+            // die Liste wird dabei neu gebaut
+            let a = a.clone();
+            glib::idle_add_local_once(move || a.waehle(Auswahl::Stationen(Ort::Land(l), None)));
+        }));
+        let listen = gtk::Stack::new();
+        listen.set_vexpand(true);
+        listen.add_named(&gtk::ScrolledWindow::builder().child(&lv).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("stationen"));
+        listen.add_named(&gtk::ScrolledWindow::builder().child(&laender).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("laender"));
+        sp.append(&listen);
         let b_cq = knopf("CQ RUFEN");
         b_cq.connect_clicked(ruf!(|a, _| a.cq()));
-        sp.append(&b_cq);
-        stapel.add_named(&sp, Some(BEREICHE[0]));
+        b_cq.set_hexpand(true);
+        let unten = waagrecht(0);
+        unten.add_css_class("streifen");
+        unten.add_css_class("unten");
+        unten.append(&b_cq);
+        seite.append(&sp);
+        seite.append(&unten);
+        stapel.add_named(&seite, Some(BEREICHE[0]));
 
         let kp = senkrecht(12);
         rand(&kp, 20, 20, 16);
         kp.append(&label("KARTE", &["titel"]));
         let karte = mapa::novo(ruf!(|a, l: &str| {
-            a.z.borrow_mut().land = Some(l.to_string());
-            a.siebe();
-            a.zeige_bereich(0);
+            a.waehle(Auswahl::Stationen(Ort::Land(l.to_string()), None));
         }));
         karte.raiz.set_vexpand(true);
         kp.append(&karte.raiz);
@@ -1397,27 +1657,43 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
                 let r = {
                     let z = a2.z.borrow();
                     let Some(s) = z.sitzung.as_ref() else { return };
-                    adif::exporta(&pfad, &z.logbuch, &s.cfg.callsign, &s.cfg.adif_banda, &s.cfg.adif_modo)
+                    let c = &s.cfg;
+                    if z.log_qsos {
+                        qsolog::exportiere(&pfad, &a2.assist.qsos(), &c.callsign, &c.adif_banda, &c.adif_modo).map_err(|e| format!("{e:#}"))
+                    } else {
+                        adif::exporta(&pfad, &z.logbuch, &c.callsign, &c.adif_banda, &c.adif_modo).map_err(|e| e.to_string())
+                    }
                 };
                 a2.hinweise(&match r {
-                    Ok(n) => format!("{n} QSOs exportiert. Konferenzen und der Audiotest zählen nicht mit."),
+                    Ok(n) => format!("{n} Einträge exportiert."),
                     Err(e) => format!("Der Export ist fehlgeschlagen: {e}"),
                 });
             });
         }));
         k.append(&b_adif);
         lp.append(&k);
+        let w = Wahl::neu("segmente", &["QSOS", "VERBINDUNGEN"], Some(0), ruf!(|a, i| {
+            a.z.borrow_mut().log_qsos = i == 0;
+            a.fuelle_logbuch();
+        }));
+        lp.append(&w.kasten);
         let log_leer = label("Noch keine Verbindungen. Sie erscheinen hier von selbst.", &["hinweis"]);
         lp.append(&log_leer);
         let log_liste = gio::ListStore::new::<glib::BoxedAnyObject>();
-        let lv = gtk::ListView::new(Some(gtk::NoSelection::new(Some(log_liste.clone()))), Some(log_fabrik()));
+        let lv = gtk::ListView::new(Some(gtk::NoSelection::new(Some(log_liste.clone()))), Some(log_fabrik(schwach.clone())));
         lv.connect_activate(ruf!(|a, lv, i| {
-            if let Some(c) = lv.model().and_then(|m| m.item(i)).and_then(|o| objekt::<Contacto>(&o)) {
-                a.verbinde_ziel(&c.indicativo);
+            if let Some(c) = lv.model().and_then(|m| m.item(i)).and_then(|o| objekt::<LogZeile>(&o)) {
+                // ein QSO öffnet die Station im Assistenten, eine Verbindung wird wieder aufgebaut
+                if c.id != 0 {
+                    a.assist.suche(&c.ruf);
+                    a.zeige_leiste(Some(0));
+                } else {
+                    a.verbinde_ziel(&c.ruf);
+                }
             }
         }));
         lp.append(&gtk::ScrolledWindow::builder().child(&lv).vexpand(true).build());
-        lp.append(&label("Ein Doppelklick verbindet dich wieder mit der Station.", &["hinweis"]));
+        lp.append(&label("Zeiten in UTC. Doppelklick: QSO im QSO-ASSIST öffnen oder wieder verbinden. Rechtsklick: QSO löschen.", &["hinweis"]));
         stapel.add_named(&lp, Some(BEREICHE[2]));
 
         let runden = agenda::pagina(&fenster, Vec::new(), ruf!(|a, z: &str| a.verbinde_ziel(z)), ruf!(|a, v: Vec<config::Entrada>| a.merke(|c| c.agenda = v.clone())));
@@ -1428,9 +1704,9 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         // ── Mitte
         let mitte = senkrecht(0);
         mitte.set_hexpand(true);
-        mitte.set_width_request(400);
+        mitte.set_width_request(if schmal { 330 } else { 380 });
         let innen = senkrecht(0);
-        rand(&innen, 28, 28, 20);
+        rand(&innen, 28, if schmal { 12 } else { 28 }, 8);
         innen.set_vexpand(true);
         let mitten = |l: &gtk::Label| {
             l.set_xalign(0.5);
@@ -1447,7 +1723,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         innen.append(&ort);
         let welle = Flaeche::welle();
         welle.widget.set_halign(gtk::Align::Center);
-        welle.widget.set_content_width(340);
+        welle.widget.set_content_width(300);
         rand(&welle.widget, 18, 0, 20);
         innen.append(&welle.widget);
         let taste = Flaeche::taste();
@@ -1487,7 +1763,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         mitten(&hinweis);
         hinweis.set_wrap(true);
         hinweis.set_wrap_mode(pango::WrapMode::WordChar);
-        hinweis.set_max_width_chars(56);
+        hinweis.set_max_width_chars(if schmal { 38 } else { 48 });
         hinweis.set_vexpand(true);
         hinweis.set_lines(4);
         hinweis.set_ellipsize(pango::EllipsizeMode::End);
@@ -1503,23 +1779,37 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
             }
         }));
         k.append(&roger.kasten);
-        innen.append(&k);
+        k.set_hexpand(true);
+        roger.kasten.set_valign(gtk::Align::Center);
+        let unten = waagrecht(0);
+        unten.add_css_class("streifen");
+        unten.add_css_class("unten");
+        unten.append(&k);
         mitte.append(&innen);
+        mitte.append(&unten);
         raiz.append(&mitte);
 
         // ── Rechts: Klang, Nachrichten, Details
-        let leiste = senkrecht(16);
+        let leiste = senkrecht(0);
         leiste.add_css_class("leiste");
         leiste.add_css_class("rechts");
-        leiste.set_width_request(350);
+        leiste.set_width_request(if schmal { 400 } else { 500 });
         leiste.set_visible(false);
+        leiste.set_hexpand(false);
         let leiste_innen = senkrecht(16);
-        rand(&leiste_innen, 16, 18, 16);
+        rand(&leiste_innen, 18, 18, 16);
         leiste_innen.set_vexpand(true);
         let leiste_wahl = Wahl::neu("segmente", &LEISTE, Some(0), ruf!(|a, i| a.zeige_leiste(Some(i))));
-        leiste_innen.append(&leiste_wahl.kasten);
+        let oben = waagrecht(0);
+        oben.add_css_class("streifen");
+        oben.add_css_class("oben");
+        leiste_wahl.kasten.set_hexpand(true);
+        oben.append(&leiste_wahl.kasten);
+        leiste.append(&oben);
         let leiste_stapel = gtk::Stack::new();
         leiste_stapel.set_vexpand(true);
+        let assist = assist::neu(demo);
+        leiste_stapel.add_named(&gtk::ScrolledWindow::builder().child(&assist.raiz).hscrollbar_policy(gtk::PolicyType::Never).build(), Some(LEISTE[0]));
         let klang = klangleiste::baue(
             &ton_cfg.klang_mikrofon,
             &ton_cfg.klang_empfang,
@@ -1538,7 +1828,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
                 }
             }),
         );
-        leiste_stapel.add_named(&gtk::ScrolledWindow::builder().child(&klang).hscrollbar_policy(gtk::PolicyType::Never).build(), Some(LEISTE[0]));
+        leiste_stapel.add_named(&gtk::ScrolledWindow::builder().child(&klang).hscrollbar_policy(gtk::PolicyType::Never).build(), Some(LEISTE[1]));
 
         let np = senkrecht(8);
         np.append(&label("AUF DER STATION", &["ueberschrift"]));
@@ -1563,7 +1853,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         k.append(&chat_feld);
         k.append(&b);
         np.append(&k);
-        leiste_stapel.add_named(&np, Some(LEISTE[1]));
+        leiste_stapel.add_named(&np, Some(LEISTE[2]));
 
         let dp = senkrecht(14);
         let ka = senkrecht(10);
@@ -1594,7 +1884,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
             werte.insert(n, v);
         }
         dp.append(&g);
-        leiste_stapel.add_named(&dp, Some(LEISTE[2]));
+        leiste_stapel.add_named(&dp, Some(LEISTE[3]));
         leiste_innen.append(&leiste_stapel);
         leiste.append(&leiste_innen);
         raiz.append(&leiste);
@@ -1641,6 +1931,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
                 None => glib::Propagation::Proceed,
                 Some(s) => {
                     if z.schliesst.is_none() {
+                        a.assist.beende();
                         s.quit();
                         z.cq = None;
                         if z.sichern_um.take().is_some() {
@@ -1654,14 +1945,15 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         });
 
         App {
-            fenster, punkt, rufzeichen, bereiche, b_nachrichten, b_klang, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
-            suche, land, liste, sieb, gesiebt, leer, b_cq, lage, gross, ort, welle, taste, taste_text, taste_hinweis,
-            k_rasten, k_aufnahme, k_trennen, t_aufnahme, t_trennen, hinweis, roger, karte, log_liste, log_leer, runden,
-            dabei, chat, chat_rolle, chat_feld, spektrum, werte,
+            schmal, fenster, punkt, rufzeichen, b_menue, b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
+            titel, untertitel, b_land, suche, b_frei, listen, laender, liste, sieb, gesiebt, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
+            taste_hinweis, k_rasten, k_aufnahme, k_trennen, t_aufnahme, t_trennen, hinweis, roger, karte, log_liste, log_leer, runden,
+            assist, dabei, chat, chat_rolle, chat_feld, spektrum, werte,
             z: RefCell::new(Zustand {
                 sitzung: None, demo, gesehen: 0, schliesst: None, neustart: false, gehalten: false, leertaste: false, eingerastet: false,
                 vox: false, vox_bis: None, empfang_ende: None, qso: None, logbuch: Vec::new(), liste_neu_um: None, vorige_liste: None,
-                hinweis_bis: None, cq: None, minute: 0, neu: false, sichern_um: None, filter: Filter::Alle, land: None,
+                hinweis_bis: None, cq: None, minute: 0, neu: false, sichern_um: None, 
+                auswahl: Auswahl::Stationen(Ort::Welt, None), offen: None, nur_freie: false, zahlen: Zahlen::default(), log_qsos: true,
                 suche: String::new(), analyse: Analyse::neu(),
             }),
         }
@@ -1693,6 +1985,22 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
 }
 
 impl App {
+    /// Menü, Leiste und Assistent nach den Einstellungen; am Anfang zeigt die Liste das eigene Land.
+    fn richte_ein(self: &Rc<Self>, cfg: &Config) {
+        self.menue.raiz.set_visible(!cfg.menue.ausgeblendet);
+        {
+            let mut z = self.z.borrow_mut();
+            let o = paises::codigo(&cfg.callsign).map_or(Ort::Europa, |l| Ort::Land(l.to_string()));
+            z.auswahl = Auswahl::Stationen(o.clone(), None);
+            z.offen = Some(o);
+        }
+        if let Some(t) = self.assist.setze(cfg) {
+            self.hinweise(&t);
+        }
+        self.zeige_leiste(cfg.assist.zeigen.then_some(0));
+        self.siebe();
+    }
+
     fn starte(self: &Rc<Self>, mut cfg: Config) {
         let netz = netztest::anwenden(&mut cfg);
         MELDEN.store(cfg.notificacoes, Ordering::Relaxed);
@@ -1707,10 +2015,11 @@ impl App {
                 }
             }
         });
-        let (gesperrt, runden) = (sperre(&cfg.recusa), cfg.agenda.clone());
+        let (gesperrt, runden, eigene) = (sperre(&cfg.recusa), cfg.agenda.clone(), cfg.clone());
         match Session::start(cfg, "SaxLink", Some(melder), gesperrt) {
             Ok(s) => {
                 self.z.borrow_mut().sitzung = Some(s);
+                self.richte_ein(&eigene);
                 agenda::poe(&self.runden, runden);
                 if let Some(t) = netz {
                     self.hinweise(&t);

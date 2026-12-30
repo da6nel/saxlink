@@ -13,10 +13,15 @@ Melde dich nicht gleichzeitig mit einem anderen EchoLink-Programm unter demselbe
 
 ## Bedienung
 
+- Links wählst du die **REGION**: dein Land, Europa, alle Länder oder weltweit, jeweils nach Relais, Links und Nutzern.
+  REGIONEN blendet das Menü aus, SEITENLEISTE die rechte Leiste.
 - Ein Klick auf eine Station verbindet dich. Rechtsklick: Favorit und Alarm.
 - **SPRECHEN** gedrückt halten oder die Leertaste. **EINRASTEN**: einmal drücken startet, noch einmal beendet. Nach drei
   Minuten endet jede Sendung von selbst.
 - **KLANG**: Equalizer mit zehn Bändern, Boost und Echo, getrennt für Mikrofon und Empfang. Doppelklick setzt auf null.
+- **QSO-ASSIST**: Rufzeichen eingeben, Enter. Name, QTH, Locator und Foto kommen von QRZ.com (Zugang unter
+  Einstellungen, QSO-Assistent; volle Daten mit QRZ-Abo ab der Stufe XML). QSO LOGGEN speichert das QSO und überträgt es
+  auf Wunsch ins QRZ-Logbuch.
 - **ROGERPIEP**: eigene CW-Zeichen unter Einstellungen.
 - Aufnahmen liegen unter Musik\SaxLink.
 
