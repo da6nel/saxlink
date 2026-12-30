@@ -12,6 +12,10 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=packaging/windows/saxlink.ico");
     println!("cargo:rerun-if-env-changed=WINDRES");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        // Platz für die neuen Pfade der Bibliotheken im Programmpaket (packaging/mac/app.py)
+        println!("cargo:rustc-link-arg-bins=-Wl,-headerpad_max_install_names");
+    }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

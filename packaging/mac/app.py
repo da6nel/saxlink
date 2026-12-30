@@ -19,7 +19,10 @@ A = os.path.join(ziel, "SAXLINK.app"); I = A + "/Contents"
 shutil.rmtree(A, ignore_errors=True)
 for d in ("MacOS", "Frameworks", "Resources/Fonts", "Resources/share/icons", "Resources/share/glib-2.0/schemas", "Resources/Lizenzen"):
     os.makedirs(f"{I}/{d}")
-def lauf(*a, **k): return subprocess.run(a, check=True, capture_output=True, text=True, **k).stdout
+def lauf(*a):
+    r = subprocess.run(a, capture_output=True, text=True)
+    if r.returncode: raise SystemExit(f"{' '.join(a)[:300]} … {a[-1]}\n{r.stderr[-1500:]}")
+    return r.stdout
 exe = f"{I}/MacOS/saxlink"
 shutil.copy(programm, exe)
 benutzt, benutzt_conda = set(), {}
@@ -70,12 +73,13 @@ while offen:
         z = f"{I}/Frameworks/{name}"
         if z not in dateien:
             echt = paket(q); shutil.copy(echt, z); dateien[z] = echt; offen.append((z, echt))
-        aendern += ["-change", n, f"@executable_path/../Frameworks/{name}"]
+        neu = f"@loader_path/{name}" if f.startswith(f"{I}/Frameworks/") else f"@executable_path/../Frameworks/{name}"
+        if n != neu: aendern += ["-change", n, neu]
     if f != exe: aendern += ["-id", f"@executable_path/../{os.path.relpath(f, I)}"]
     for r in set(rpaths(f)): aendern += ["-delete_rpath", r]
     if aendern: lauf("install_name_tool", *aendern, f)
 for f in dateien:
-    rest = [n for n in braucht(f) if not n.startswith(("/usr/lib/", "/System/", "@executable_path/"))]
+    rest = [n for n in braucht(f) if not n.startswith(("/usr/lib/", "/System/", "@executable_path/", "@loader_path/"))]
     if rest: raise SystemExit(f"{f} hängt noch an {rest}")
 print(len(dateien) - 1, "Bibliotheken")
 
