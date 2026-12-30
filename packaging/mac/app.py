@@ -3,6 +3,7 @@
 # Baut SAXLINK.app mit GTK im Bauch, samt Lizenzen und Liste der fremden Bausteine. GTK kommt aus Homebrew oder, wenn GTK_CONDA
 # einen Ordner nennt, aus conda-forge (für Intel: Homebrew bietet dort keine fertigen Pakete mehr an).
 # Aufruf nach cargo build --release: python3 packaging/mac/app.py PROGRAMM VERSION ZIELORDNER [ART]
+# Zum Prüfen danach: packaging/mac/bilder.sh SAXLINK.app ZIEL
 import glob, hashlib, json, os, plistlib, re, shutil, subprocess, sys
 programm, version, ziel = sys.argv[1:4]
 art = sys.argv[4] if len(sys.argv) > 4 else ""
