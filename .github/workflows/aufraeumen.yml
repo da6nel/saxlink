@@ -1,0 +1,23 @@
+# Der Aufräum-Knopf: löscht alle Testversionen (Vorabversionen) samt ihren Marken und die Läufe des alten Bauablaufs.
+# Vollversionen bleiben unberührt. Start von Hand: Actions, "Testversionen aufräumen", Run workflow.
+name: Testversionen aufräumen
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  aufraeumen:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh api --paginate "repos/$GH_REPO/releases" --jq '.[]|select(.prerelease)|.tag_name' | while read -r t; do
+            echo "lösche $t"; gh release delete "$t" --cleanup-tag --yes < /dev/null
+          done
+          gh api --paginate "repos/$GH_REPO/actions/artifacts" --jq '.artifacts[]|select(.name=="SaxLink-windows")|.id' | while read -r i; do
+            gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$i" < /dev/null
+          done
+          echo "Übrig:"; gh release list

@@ -196,6 +196,8 @@ jobs:
       - name: Bauen und testen
         run: |
           cargo build --release --locked
+          # die Tests spielen mehrere Stationen auf 127.0.0.x; der Mac kennt von sich aus nur 127.0.0.1
+          for i in $(seq 2 254); do sudo ifconfig lo0 alias 127.0.0.$i up; done
           cargo test --release --locked
       - name: Programm und Abbild
         run: |

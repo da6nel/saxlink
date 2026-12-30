@@ -1,7 +1,7 @@
 // Code & Powered by: Octávio Filipe Pereira Gonçalves / CT7BFV
 // © 2026 Octávio Filipe Pereira Gonçalves — Todos os direitos reservados
 // Licença GPL v3 (https://www.gnu.org/licenses/gpl-3.0.pt-br.html | https://www.gnu.org/licenses/gpl-3.0.html.en)
-//! HTTPS, for the version check (logbeam.org), the network test and Call CQ (www.echolink.org): ureq on rustls
+//! HTTPS, for the version check (api.github.com), the network test and Call CQ (www.echolink.org): ureq on rustls
 //! with the ring cryptography (no OpenSSL to install, the same on Linux and Windows) and the Mozilla root
 //! certificates built in. Only the program's name and version go in the User-Agent.
 

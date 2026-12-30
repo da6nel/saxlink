@@ -261,7 +261,7 @@ pub struct Config {
     /// The desktop notifications (alarms, calls, messages, the agenda); can be turned off in Settings → System.
     #[serde(default = "yes")]
     pub notificacoes: bool,
-    /// Look for a new version when the program opens (it reads https://logbeam.org/logbeamlink/version.json).
+    /// Look for a new version when the program opens (see aktuell.rs).
     #[serde(default)]
     pub procurar_versoes: bool,
     /// The newest version already told in a window; the next openings tell it only in the messages.
