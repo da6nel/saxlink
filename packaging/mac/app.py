@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SAXLINK © 2026 Daniel Gappel, DA6NEL. GPL v3 oder später.
-# Baut SAXLINK.app mit GTK im Bauch, samt Lizenzen und Liste der fremden Bausteine. GTK kommt aus Homebrew oder, wenn GTK_CONDA
-# einen Ordner nennt, aus conda-forge (für Intel: Homebrew bietet dort keine fertigen Pakete mehr an).
+# Baut SAXLINK.app mit GTK im Bauch, samt Lizenzen und Liste der fremden Bausteine. GTK kommt aus conda-forge, wenn GTK_CONDA
+# dessen Ordner nennt, sonst aus Homebrew.
 # Aufruf nach cargo build --release: python3 packaging/mac/app.py PROGRAMM VERSION ZIELORDNER [ART]
 # Zum Prüfen danach: packaging/mac/bilder.sh SAXLINK.app ZIEL
 import glob, hashlib, json, os, plistlib, re, shutil, subprocess, sys
@@ -104,9 +104,13 @@ for q, n in (("LICENSE", "LICENSE.txt"), ("LIZENZEN.md", "LIZENZEN.md"), ("packa
     shutil.copy(f"{R}/{q}", f"{L}/{n}")
 fehlt = []
 namen = sorted({b.split("/")[0] for b in benutzt})
-info = {f["name"]: f for f in json.loads(lauf("brew", "info", "--json=v2", "--formula", *namen))["formulae"]}
+gsm = os.environ.get("GSM_QUELLE")
+info = {f["name"]: f for f in json.loads(lauf("brew", "info", "--json=v2", "--formula", *(namen + (["libgsm"] if gsm else []))))["formulae"]}
 with open(f"{L}/bibliotheken.txt", "w") as a:
     a.write(f"SAXLINK für Mac: fremde Bibliotheken\n\nSie stammen aus Homebrew (https://brew.sh) und conda-forge (https://conda-forge.org), jede unter ihrer eigenen Lizenz. Die Lizenztexte liegen im Ordner\nbibliotheken. Alle Quelltexte liegen bei der Veröffentlichung unter https://github.com/da6nel/saxlink/releases in der\nDatei SAXLINK-<Version>-Mac-{art}-Bibliotheken-Quellen.tar. Du darfst die Bibliotheken unter SAXLINK.app/Contents/Frameworks\ndurch eigene Fassungen ersetzen (danach neu signieren: codesign --force --deep -s - SAXLINK.app).\n")
+    if gsm:
+        i = info["libgsm"]; z = f"{L}/bibliotheken/libgsm"; os.makedirs(z); shutil.copy(f"{gsm}/COPYRIGHT", z)
+        a.write(f"\nlibgsm {i['versions']['stable']} (fest eingebaut)\n    Lizenz: {i['license']}\n    Quelle: {i['urls']['stable']['url']}\n")
     for b in sorted(benutzt):
         n, v = b.split("/"); i = info.get(n) or next(x for x in info.values() if n in x.get("aliases", []) + x.get("oldnames", []))
         a.write(f"\n{n} {v}\n    Lizenz: {i['license']}\n    Quelle: {i['urls']['stable']['url']}\n")
@@ -134,12 +138,15 @@ for n, l, z in fehlt:
     vorrat = [x for w in ("COPYING-LGPL-2.1", "COPYING.LGPL-2.1", "COPYING.LIB", "COPYING") for x in glob.glob(f"{L}/bibliotheken/*/{w}") if "LGPL-2.1" in l and "2.1, February 1999" in open(x, errors="replace").read()]
     if vorrat: shutil.copy(vorrat[0], f"{z}/LGPL-2.1.txt")
     print("ohne eigene Lizenzdatei:", n, l, "->", vorrat[:1] or "FEHLT")
-open(os.path.join(ziel, "pakete.txt"), "w").write("".join(n + "\n" for n in namen))
+open(os.path.join(ziel, "pakete.txt"), "w").write("".join(n + "\n" for n in namen + (["libgsm"] if gsm else [])))
+# das älteste macOS, das alle Teile zulassen
+mindest = max((tuple(map(int, v.split("."))) for f in dateien for v in re.findall(r"(?:minos|cmd LC_VERSION_MIN_MACOSX\n\s*cmdsize \d+\n\s*version) ([\d.]+)", lauf("otool", "-l", f))), default=(15, 0))
+mindest = ".".join(map(str, mindest)); print("ab macOS", mindest)
 
 plistlib.dump({
     "CFBundleName": "SAXLINK", "CFBundleDisplayName": "SAXLINK", "CFBundleIdentifier": "de.da6nel.SaxLink", "CFBundleExecutable": "saxlink",
     "CFBundleIconFile": "saxlink.icns", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version.split("-")[0], "CFBundleVersion": version.split("-")[0],
-    "CFBundleDevelopmentRegion": "de", "LSMinimumSystemVersion": lauf("sw_vers", "-productVersion").split(".")[0] + ".0", "LSApplicationCategoryType": "public.app-category.utilities",
+    "CFBundleDevelopmentRegion": "de", "LSMinimumSystemVersion": mindest, "LSApplicationCategoryType": "public.app-category.utilities",
     "NSHighResolutionCapable": True, "ATSApplicationFontsPath": "Fonts",
     "NSMicrophoneUsageDescription": "SAXLINK braucht das Mikrofon, damit andere Stationen dich hören. Übertragen wird nur, während du sprichst.",
     "NSHumanReadableCopyright": "© 2026 Daniel Gappel DA6NEL, Octávio Filipe Pereira Gonçalves CT7BFV, KI6UIT · GPL-3.0-or-later",

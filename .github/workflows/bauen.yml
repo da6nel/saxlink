@@ -1,7 +1,8 @@
 # SAXLINK bauen: Windows, Linux und Mac, jeweils mit Tests und einer Probe des fertigen Programms.
 # Veröffentlicht wird nur auf Knopfdruck: Actions, "SAXLINK veröffentlichen", Run workflow. Dann entsteht aus main die
 # Veröffentlichung zur Version in Cargo.toml: als Vollversion oder, wenn die Version einen Zusatz hat (1.1.0-test1), als
-# Testversion. Eine schon vorhandene Vollversion wird nie überschrieben. Ein Push baut und prüft nur.
+# Testversion. Eine schon vorhandene Vollversion wird nie überschrieben. Fehlt darin
+# ein Mac, weil GitHub gerade keinen frei hatte, reicht ein zweiter Klick die Datei nach. Ein Push baut und prüft nur.
 # Der Teil für Windows folgt dem Ablauf von LogBeamLink (© 2026 CT7BFV, GPL v3).
 name: SAXLINK veröffentlichen
 
@@ -175,14 +176,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { rechner: macos-15, art: Apple-Chip }
-          - { rechner: macos-15-intel, art: Intel }
+          - { rechner: macos-26, art: Apple-Chip, conda: osx-arm64 }
+          - { rechner: macos-15-intel, art: Intel, conda: osx-64 }
     runs-on: ${{ matrix.rechner }}
     timeout-minutes: 90
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -190,25 +192,25 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: ${{ matrix.rechner }}-${{ hashFiles('Cargo.lock') }}
+          key: ${{ matrix.rechner }}-12-${{ hashFiles('Cargo.lock') }}
       - name: Vorbereiten
         run: |
           brew update -q || true
-          if [ "${{ matrix.art }}" = Intel ]; then
-            brew install -q libgsm
-            curl -fsSL --retry 3 -o /tmp/micromamba https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-osx-64; chmod +x /tmp/micromamba
-            export MAMBA_ROOT_PREFIX=$HOME/mamba
-            /tmp/micromamba create -y -q -p "$HOME/mamba/envs/gtk" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config zlib expat freetype fontconfig libpng libffi pcre2 pixman harfbuzz
-            /tmp/micromamba list -p "$HOME/mamba/envs/gtk"
-            P=$HOME/mamba/envs/gtk
-            PKG_CONFIG_PATH=$P/lib/pkgconfig:$P/share/pkgconfig $P/bin/pkg-config --print-errors --exists gtk4 pangocairo gdk-pixbuf-2.0
-            { echo "GTK_CONDA=$P"; echo "MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX"; echo "PKG_CONFIG=$P/bin/pkg-config"; echo "DYLD_FALLBACK_LIBRARY_PATH=$P/lib"; } >> "$GITHUB_ENV"
-          else
-            brew install -q gtk4 libgsm librsvg adwaita-icon-theme pkgconf
-            P=$(brew --prefix)
-          fi
-          echo "LIBRARY_PATH=$P/lib:$(brew --prefix)/lib" >> "$GITHUB_ENV"
-          echo "PKG_CONFIG_PATH=$P/lib/pkgconfig:$P/share/pkgconfig" >> "$GITHUB_ENV"
+          # GTK aus conda-forge: läuft auch auf älteren macOS-Versionen als dem Rechner, der hier baut
+          curl -fsSL --retry 3 -o /tmp/micromamba https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-${{ matrix.conda }}; chmod +x /tmp/micromamba
+          export MAMBA_ROOT_PREFIX=$HOME/mamba
+          P=$HOME/mamba/envs/gtk
+          /tmp/micromamba create -y -q -p "$P" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config zlib expat freetype fontconfig libpng libffi pcre2 pixman harfbuzz
+          /tmp/micromamba list -p "$P"
+          export PKG_CONFIG_PATH=$P/lib/pkgconfig:$P/share/pkgconfig
+          $P/bin/pkg-config --print-errors --exists gtk4 pangocairo gdk-pixbuf-2.0
+          # libgsm aus dem Quelltext, fest eingebaut
+          brew fetch -q --build-from-source libgsm > /dev/null
+          mkdir "$HOME/gsm" "$HOME/gsm/lib"; tar -xf "$(brew --cache --build-from-source libgsm)" -C "$HOME/gsm" --strip-components 1
+          cc -O2 -DSASR -DWAV49 -DNeedFunctionPrototypes=1 -Wno-everything -I"$HOME/gsm/inc" -c $(ls "$HOME"/gsm/src/*.c | grep -vE '/(toast[^/]*|.*_dump|gsm_print|gsm_explode|gsm_implode)\.c$')
+          mkdir -p "$HOME/gsmlib"; ar rcs "$HOME/gsmlib/libgsm.a" ./*.o; rm ./*.o
+          { echo "GTK_CONDA=$P"; echo "GSM_QUELLE=$HOME/gsm"; echo "MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX"; echo "PKG_CONFIG=$P/bin/pkg-config"; echo "DYLD_FALLBACK_LIBRARY_PATH=$P/lib"
+            echo "LIBRARY_PATH=$P/lib:$HOME/gsmlib"; echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH"; } >> "$GITHUB_ENV"
           rustup update stable --no-self-update; rustup default stable
           echo "VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)" >> "$GITHUB_ENV"
       - name: Bauen und testen
@@ -277,7 +279,7 @@ jobs:
 
   veroeffentlichen:
     needs: [windows, linux, mac]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.windows.result == 'success' && needs.linux.result == 'success'
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -291,9 +293,21 @@ jobs:
           case "$V" in
             *-*) gh release delete "$T" --cleanup-tag --yes 2>/dev/null || true
                  gh release create "$T" --prerelease --target "$GITHUB_SHA" --title "SAXLINK $V (Test)" --notes "Testversion, noch nicht für alle gedacht." dateien/* ;;
-            *)   if gh release view "$T" > /dev/null 2>&1; then echo "$T gibt es schon"; exit 0; fi
-                 sed "s/@VERSION@/$V/g" docs/veroeffentlichung.md > /tmp/text.md
-                 gh release create "$T" --latest --target "$GITHUB_SHA" --title "SAXLINK $V" --notes-file /tmp/text.md dateien/* ;;
+            *)   if gh release view "$T" > /dev/null 2>&1; then
+                   # Nur nachreichen, was fehlt, und nur aus genau demselben Stand
+                   [ "$(git ls-remote origin "refs/tags/$T" | cut -f1)" = "$GITHUB_SHA" ] || { echo "$T gibt es schon, aus einem anderen Stand. Für Änderungen die Version in Cargo.toml erhöhen."; exit 1; }
+                   mkdir da; gh release view "$T" --json assets --jq '.assets[].name' > da/namen
+                   for f in dateien/SAXLINK-*; do grep -qxF "$(basename "$f")" da/namen || neu="$neu $f"; done
+                   gh release download "$T" -D da -p '*Pruefsummen*'
+                   for f in $neu; do (cd dateien && sha256sum "$(basename "$f")") >> da/SAXLINK-$V-Pruefsummen-SHA256.txt; basename "$f" >> da/namen; done
+                   [ -z "$neu" ] || gh release upload "$T" $neu
+                   gh release upload "$T" --clobber da/SAXLINK-$V-Pruefsummen-SHA256.txt
+                   python3 packaging/text.py "$V" da/namen > /tmp/text.md
+                   gh release edit "$T" --notes-file /tmp/text.md
+                 else
+                   ls dateien > /tmp/namen; python3 packaging/text.py "$V" /tmp/namen > /tmp/text.md
+                   gh release create "$T" --latest --target "$GITHUB_SHA" --title "SAXLINK $V" --notes-file /tmp/text.md dateien/*
+                 fi ;;
           esac
       - name: Testversionen löschen
         if: inputs.aufraeumen
