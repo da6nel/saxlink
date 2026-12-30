@@ -29,7 +29,7 @@ Copyright: 1994- Jim Reisert AD1C (Country Files, https://www.country-files.com)
 License: MIT
 
 Files: data/terra.bin
-Copyright: Natural Earth (https://www.naturalearthdata.com), 1:110m land, made smaller for the map
+Copyright: Natural Earth (https://www.naturalearthdata.com), 1:110m land, made smaller for the map; 1:50m countries (as packed by world-atlas) and 1:10m German states for the small map of the QSO assistant
 License: public-domain
  Natural Earth vector and raster map data are in the public domain.
 

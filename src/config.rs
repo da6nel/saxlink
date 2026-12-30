@@ -167,6 +167,8 @@ pub struct AssistCfg {
     pub qrz_schluessel: String,
     /// Eigener Locator für Entfernung und Richtung; leer = über das eigene Rufzeichen bei QRZ.com.
     pub locator: String,
+    /// Die Karte STANDORT ist ausgeblendet.
+    pub karte_zu: bool,
 }
 
 impl Default for AssistCfg {
@@ -181,6 +183,7 @@ impl Default for AssistCfg {
             hochladen: true,
             qrz_schluessel: String::new(),
             locator: String::new(),
+            karte_zu: false,
         }
     }
 }
@@ -200,6 +203,9 @@ pub struct MenueCfg {
     /// Zusätzliche Länder unter REGION (ISO-Codes).
     pub laender: Vec<String>,
 }
+
+/// Der Testkanal von EchoLink: Er spielt zurück, was man sagt.
+pub const ECHOTEST: &str = "*ECHOTEST*";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Config {
@@ -281,6 +287,12 @@ pub struct Config {
     pub assist: AssistCfg,
     #[serde(default)]
     pub menue: MenueCfg,
+    /// SaxLink: ein kurzer Ton beim Drücken von SPRECHEN, nur für einen selbst.
+    #[serde(default = "yes")]
+    pub ton_senden: bool,
+    /// SaxLink: *ECHOTEST* ist schon einmal in die Favoriten gelegt worden. Wer ihn entfernt, bekommt ihn nicht wieder.
+    #[serde(default)]
+    pub echotest_gemerkt: bool,
 }
 
 impl Config {
@@ -295,7 +307,7 @@ impl Config {
             accept_incoming: true,
             proxy: None,
             proxy_password: None,
-            favorites: Vec::new(),
+            favorites: vec![ECHOTEST.into()],
             audio: AudioCfg::default(),
             ptt: PttCfg::default(),
             alarmes: Vec::new(),
@@ -316,7 +328,20 @@ impl Config {
             email: String::new(),
             assist: AssistCfg::default(),
             menue: MenueCfg::default(),
+            ton_senden: true,
+            echotest_gemerkt: true,
         }
+    }
+
+    /// Legt *ECHOTEST* einmalig in die Favoriten; true, wenn sich etwas geändert hat.
+    pub fn merke_echotest(&mut self) -> bool {
+        if std::mem::replace(&mut self.echotest_gemerkt, true) {
+            return false;
+        }
+        if !self.favorites.iter().any(|f| f.eq_ignore_ascii_case(ECHOTEST)) {
+            self.favorites.push(ECHOTEST.into());
+        }
+        true
     }
 
     /// Enough to log in to the directory.
@@ -438,6 +463,19 @@ pub fn actualiza(muda: impl FnOnce(&mut Config)) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Alte Einstellungen bekommen *ECHOTEST* einmal dazu, danach zählt die Wahl des Benutzers.
+    #[test]
+    fn echotest_kommt_genau_einmal() {
+        assert_eq!(Config::blank().favorites, [ECHOTEST]);
+        let mut c: Config = toml::from_str("callsign = \"n0call\"\npassword = \"x\"\nname = \"Test\"\nlocation = \"Ort\"\nfavorites = [\"DB0FBG-R\"]\n").unwrap();
+        assert!(c.ton_senden && c.merke_echotest());
+        assert_eq!(c.favorites, ["DB0FBG-R", ECHOTEST]);
+        c.favorites.pop();
+        let mut c: Config = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+        assert!(!c.merke_echotest());
+        assert_eq!(c.favorites, ["DB0FBG-R"]);
+    }
 
     #[test]
     fn old_settings_without_sound_still_load() {

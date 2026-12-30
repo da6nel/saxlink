@@ -1,4 +1,4 @@
-# SaxLink
+# SAXLINK
 
 EchoLink-Programm für Windows von Daniel Gappel, DA6NEL. Testversion.
 
@@ -10,14 +10,14 @@ Administratorrechte sind nicht nötig. Der Installer ist nicht signiert, deshalb
 
 ## Neu bei EchoLink?
 
-Du brauchst ein eigenes Amateurfunk-Rufzeichen. Beim ersten Start führt SaxLink dich hindurch:
+Du brauchst ein eigenes Amateurfunk-Rufzeichen. Beim ersten Start führt SAXLINK dich hindurch:
 
 1. **Zugang anlegen:** Rufzeichen, E-Mail und ein selbst gewähltes Passwort eintragen.
 2. **Lizenz nachweisen:** Foto oder Scan deiner Rufzeichenzuteilung auf
    [echolink.org/validation](https://www.echolink.org/validation/) hochladen.
-3. **Kurz warten:** SaxLink meldet sich, sobald EchoLink dich freigeschaltet hat, und bietet dir einen Tontest an.
+3. **Kurz warten:** SAXLINK meldet sich, sobald EchoLink dich freigeschaltet hat, und bietet dir einen Tontest an.
 
-Mit ERST EINMAL UMSEHEN probierst du SaxLink ohne Anmeldung mit Beispielstationen aus. Hast du schon einen Zugang, trägst
+Mit ERST EINMAL UMSEHEN probierst du SAXLINK ohne Anmeldung mit Beispielstationen aus. Hast du schon einen Zugang, trägst
 du nur Rufzeichen und Passwort ein.
 Melde dich nicht gleichzeitig mit einem anderen EchoLink-Programm unter demselben Rufzeichen an.
 
@@ -33,6 +33,9 @@ Melde dich nicht gleichzeitig mit einem anderen EchoLink-Programm unter demselbe
   Einstellungen, QSO-Assistent; volle Daten mit QRZ-Abo ab der Stufe XML). QSO LOGGEN speichert das QSO und überträgt es
   auf Wunsch ins QRZ-Logbuch.
 - **ROGERPIEP**: eigene CW-Zeichen unter Einstellungen.
+- Im QSO-ASSIST zeigt die Karte STANDORT nach dem Locator, wo die Gegenstation ist. Minus und Plus blenden sie aus und ein.
+- Der Regler in der Mitte stellt die Lautstärke ein, ein Klick auf den Lautsprecher schaltet stumm.
+- Beim Drücken von SPRECHEN hörst nur du einen kurzen Ton (Einstellungen, Ton).
 - Aufnahmen liegen unter Musik\SaxLink.
 
 ## Selbst bauen
@@ -42,9 +45,9 @@ Melde dich nicht gleichzeitig mit einem anderen EchoLink-Programm unter demselbe
 
 ## Herkunft und Lizenz
 
-SaxLink steht unter der [GPL v3 oder später](LICENSE) und beruht auf
+SAXLINK steht unter der [GPL v3 oder später](LICENSE) und beruht auf
 [LogBeamLink](https://github.com/octaviofilipepereira/LogBeamLink) von Octávio Filipe Pereira Gonçalves, CT7BFV, dessen
 Netzwerkteil auf [echolink-tui](https://github.com/KI6UIT/echolink-tui) von KI6UIT zurückgeht. Alle Bausteine nennt
-[packaging/copyright](packaging/copyright). Fehler in SaxLink bitte nicht dort melden.
+[packaging/copyright](packaging/copyright). Fehler in SAXLINK bitte nicht dort melden.
 
-EchoLink® ist eine eingetragene Marke von Synergenics, LLC. SaxLink gehört nicht dazu und wird von dort nicht unterstützt.
+EchoLink® ist eine eingetragene Marke von Synergenics, LLC. SAXLINK gehört nicht dazu und wird von dort nicht unterstützt.

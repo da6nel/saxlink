@@ -60,6 +60,7 @@ pub struct Assist {
     hoch: gtk::CheckButton,
     knopf: gtk::Button,
     stand: gtk::Label,
+    standort: Rc<crate::standort::Standort>,
     leer: gtk::Box,
     letzte: gtk::Box,
     z: RefCell<Zustand>,
@@ -237,6 +238,14 @@ pub fn neu(demo: bool) -> Rc<Assist> {
     formular.append(&stand);
     raiz.append(&formular);
 
+    // ── Karte mit dem Standort
+    let standort = crate::standort::neu(move |zu| {
+        if !demo && let Err(e) = echolink::config::actualiza(|c| c.assist.karte_zu = zu) {
+            echolink::log!("map setting not saved: {e:#}");
+        }
+    });
+    raiz.append(&standort.raiz);
+
     // ── noch kein Rufzeichen
     let leer = senkrecht(16);
     let k = senkrecht(2);
@@ -253,7 +262,7 @@ pub fn neu(demo: bool) -> Rc<Assist> {
 
     let a = Rc::new(Assist {
         raiz, ruf, vorschlaege, meldung, karte, foto, k_ruf, k_name, k_ort, marke, werte, frueher, formular, beginn, felder, notiz, hoch, knopf,
-        stand, leer, letzte, z: RefCell::new(Zustand { demo, ..Default::default() }), geaendert: Cell::new(true),
+        stand, standort, leer, letzte, z: RefCell::new(Zustand { demo, ..Default::default() }), geaendert: Cell::new(true),
     });
     {
         let los = {
@@ -349,6 +358,7 @@ impl Assist {
                     }
                 }
             }
+            self.standort.klappe(!z.cfg.karte_zu);
             let kann = z.demo || !z.cfg.qrz_schluessel.is_empty();
             self.hoch.set_sensitive(kann);
             self.hoch.set_active(kann && z.cfg.hochladen);
@@ -642,6 +652,7 @@ impl Assist {
         leere(&self.letzte);
         let Some(a) = &z.aktuell else {
             self.frueher.set_visible(false);
+            self.standort.zeige("", None, None);
             if !z.qsos.is_empty() {
                 self.letzte.append(&label("LETZTE QSOS", &["ueberschrift"]));
                 z.qsos.iter().take(6).for_each(|q| self.letzte.append(&qso_zeile(q, true)));
@@ -660,6 +671,7 @@ impl Assist {
         klasse(&self.marke, "erstes", alte.is_empty());
         let ort = a.info.as_ref().and_then(|i| qrz::locator(&i.locator).or(i.ort));
         let weg = z.eigener_ort.zip(ort).map(|(v, n)| qrz::weg(v, n));
+        self.standort.zeige(&a.ruf, ort, z.eigener_ort);
         text(&self.werte[0], a.info.as_ref().map(|i| i.locator.as_str()).filter(|l| !l.is_empty()).unwrap_or("–"));
         text(&self.werte[1], &weg.map_or("–".into(), |(km, _)| format!("{} km", crate::tausender(km.round() as usize))));
         text(&self.werte[2], &weg.map_or("–".into(), |(_, r)| format!("{:.0}°", r)));

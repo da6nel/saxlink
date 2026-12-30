@@ -63,6 +63,8 @@ pub fn info(ruf: &str) -> Option<Info> {
     let (name, qth, land, locator) = match ruf {
         "DL2DEMO" => ("Peter Muster", "Dresden", "Germany", "JO61UB"),
         "DL1DEMO" => ("Sabine Beispiel", "Chemnitz", "Germany", "JO60LT"),
+        "DL5DEMO" => ("Jens Beispiel", "Hamburg", "Germany", "JO43XN"),
+        "JA1DEMO" => ("Kenji Beispiel", "Tokio", "Japan", "PM95VQ"),
         "OE1DEMO" => ("Franz Beispiel", "Wien", "Austria", "JN88EE"),
         _ => return None,
     };
@@ -144,6 +146,12 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
         let name = ansicht.to_uppercase();
         if ansicht == "x" || ansicht == "ohnemenue" {
             app.assist.suche("DL2DEMO");
+        }
+        if let Some(r) = [("ort1", "DL5DEMO"), ("ort2", "OE1DEMO"), ("ort3", "JA1DEMO"), ("neu", "DL5DEMO")].into_iter().find(|(a, _)| *a == ansicht).map(|x| x.1) {
+            app.assist.suche(r);
+        }
+        if ansicht == "neu" {
+            app.zeige_version(echolink::aktuell::Neu { version: "1.0.0".into(), adresse: "https://github.com/".into() });
         }
         if ansicht == "erstes" {
             app.assist.suche("OE1DEMO");

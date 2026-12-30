@@ -24,6 +24,7 @@ mod paises;
 mod paises_nomes;
 mod paises_tabela;
 mod qsolog;
+mod standort;
 mod stil;
 mod textos;
 mod vigia;
@@ -39,7 +40,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use historico::Contacto;
 use menue::{Auswahl, Ort, Zahlen};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -59,6 +60,10 @@ static MELDEN: AtomicBool = AtomicBool::new(true);
 
 const TON_VERBUNDEN: &[(f32, u32)] = &[(523.0, 90), (784.0, 140)];
 const TON_GETRENNT: &[(f32, u32)] = &[(784.0, 90), (523.0, 140)];
+/// Ganz kurz, nur für einen selbst: Die Sendetaste ist gedrückt.
+const TON_SENDEN: &[(f32, u32)] = &[(1250.0, 28)];
+/// So lange wartet die Sendung auf diesen Ton, damit ihn das Mikrofon nicht aufnimmt.
+const TON_VORLAUF: Duration = Duration::from_millis(50);
 const TON_ALARM: &[(f32, u32)] = &[(880.0, 90), (0.0, 50), (1175.0, 120)];
 const TON_RUNDE: &[(f32, u32)] = &[(660.0, 120), (0.0, 60), (660.0, 120), (0.0, 60), (880.0, 160)];
 
@@ -81,6 +86,8 @@ struct Zustand {
     schliesst: Option<Instant>,
     neustart: bool,
     gehalten: bool,
+    /// Dann beginnt die Sendung, der Ton davor läuft noch.
+    sende_um: Option<Instant>,
     leertaste: bool,
     eingerastet: bool,
     vox: bool,
@@ -164,6 +171,15 @@ struct App {
     chat_feld: gtk::Entry,
     spektrum: Flaeche,
     werte: HashMap<&'static str, gtk::Label>,
+    laut: gtk::Scale,
+    laut_text: gtk::Label,
+    laut_symbol: gtk::Stack,
+    b_laut: gtk::Button,
+    b_neu: gtk::Button,
+    neu: RefCell<Option<echolink::aktuell::Neu>>,
+    dunkel: gtk::Box,
+    /// Ein Dateifenster von Windows ist offen, das GTK nicht kennt.
+    datei_offen: Cell<bool>,
     einstieg: RefCell<Option<Rc<einstieg::Einstieg>>>,
     z: RefCell<Zustand>,
 }
@@ -283,7 +299,7 @@ fn melde_system(titel: &str, inhalt: &str) {
 #[cfg(not(windows))]
 fn melde_system(titel: &str, inhalt: &str) {
     if MELDEN.load(Ordering::Relaxed) {
-        let _ = std::process::Command::new("notify-send").args(["-a", "SaxLink", "--", titel, inhalt]).spawn();
+        let _ = std::process::Command::new("notify-send").args(["-a", "SAXLINK", "--", titel, inhalt]).spawn();
     }
 }
 
@@ -294,7 +310,34 @@ fn ton(s: &Session, folge: &[(f32, u32)]) {
 }
 
 fn dialog(fenster: &gtk::ApplicationWindow, titel: &str, inhalt: &str) {
-    gtk::AlertDialog::builder().message(titel).detail(inhalt).modal(true).buttons(["OK"]).build().show(Some(fenster));
+    let w = gtk::Window::builder().title("SAXLINK").transient_for(fenster).modal(true).resizable(false).default_width(460).build();
+    w.add_css_class("frage");
+    let leer = waagrecht(0);
+    leer.set_visible(false);
+    w.set_titlebar(Some(&leer));
+    let k = senkrecht(8);
+    rand(&k, 24, 26, 22);
+    k.append(&label(titel, &["auswahl-titel"]));
+    let l = label(inhalt, &["leise"]);
+    l.set_wrap(true);
+    l.set_max_width_chars(52);
+    k.append(&l);
+    let ok = gtk::Button::with_label("OK");
+    ok.add_css_class("an");
+    ok.add_css_class("hoch");
+    ok.set_halign(gtk::Align::End);
+    ok.set_margin_top(12);
+    let w2 = w.downgrade();
+    ok.connect_clicked(move |_| {
+        if let Some(w) = w2.upgrade() {
+            w.close();
+        }
+    });
+    k.append(&ok);
+    w.set_child(Some(&k));
+    w.set_default_widget(Some(&ok));
+    w.present();
+    ok.grab_focus();
 }
 
 fn sichere_klang(z: &Zustand) {
@@ -302,6 +345,7 @@ fn sichere_klang(z: &Zustand) {
     if let Err(e) = config::actualiza(|c| {
         c.audio.klang_mikrofon = a.klang_mikrofon.clone();
         c.audio.klang_empfang = a.klang_empfang.clone();
+        c.audio.rx_volume = a.rx_volume;
     }) {
         echolink::log!("sound settings not saved: {e:#}");
     }
@@ -324,7 +368,7 @@ fn anwesende(s: &Session) -> String {
 
 impl App {
     fn hinweise(&self, t: &str) {
-        self.hinweis.set_text(t);
+        text(&self.hinweis, t);
         self.z.borrow_mut().hinweis_bis = Some(Instant::now() + Duration::from_secs(14));
     }
 
@@ -348,27 +392,131 @@ impl App {
         let z = &mut *z;
         let Some(s) = z.sitzung.as_mut() else { return };
         if !s.connected() {
-            z.gehalten = false;
+            (z.gehalten, z.sende_um) = (false, None);
             return;
         }
-        if z.eingerastet {
-            if an {
-                let sendet = s.transmitting();
-                s.ptt(!sendet);
+        // eingerastet schaltet jeder Druck um, sonst gilt es, solange die Taste gehalten wird
+        let senden = if z.eingerastet {
+            if !an {
+                return;
             }
-            return;
-        }
-        if z.gehalten != an {
+            !(s.transmitting() || z.sende_um.is_some())
+        } else {
+            if z.gehalten == an {
+                return;
+            }
             z.gehalten = an;
-            s.ptt(an);
+            an
+        };
+        if senden && s.cfg.ton_senden && !s.transmitting() {
+            s.audio.shared.piepe(&audio::tons(TON_SENDEN));
+            z.sende_um = Some(Instant::now() + TON_VORLAUF);
+        } else {
+            z.sende_um = None;
+            s.ptt(senden);
         }
     }
 
     fn raste(&self) {
         let mut z = self.z.borrow_mut();
         z.eingerastet = !z.eingerastet;
-        if !z.eingerastet && !z.gehalten && let Some(s) = z.sitzung.as_mut() && s.transmitting() {
-            s.ptt(false);
+        if !z.eingerastet && !z.gehalten {
+            z.sende_um = None;
+            if let Some(s) = z.sitzung.as_mut() && s.transmitting() {
+                s.ptt(false);
+            }
+        }
+    }
+
+    /// Beginnt die Sendung, sobald der Ton der Sendetaste vorbei ist.
+    fn sende_schritt(&self) {
+        let mut z = self.z.borrow_mut();
+        let z = &mut *z;
+        if z.sende_um.is_some_and(|t| Instant::now() >= t) {
+            z.sende_um = None;
+            if let Some(s) = z.sitzung.as_mut() && s.connected() {
+                s.ptt(true);
+            }
+        }
+    }
+
+    // ── Lautstärke: 100 % ist das Doppelte der empfangenen Lautstärke, 50 % ihre eigene
+
+    /// Der Regler wurde bewegt.
+    fn stelle_laut(&self, prozent: f64) {
+        {
+            let mut z = self.z.borrow_mut();
+            let z = &mut *z;
+            let Some(s) = z.sitzung.as_mut() else { return };
+            let v = prozent as f32 / 50.0;
+            if (s.audio.shared.rx_volume() - v).abs() > 0.004 {
+                s.audio.shared.set_rx_volume(v);
+                // stumm gilt nur für jetzt: Nach dem nächsten Start ist wieder etwas zu hören
+                if v > 0.0 {
+                    s.cfg.audio.rx_volume = v;
+                    z.sichern_um = Some(Instant::now() + Duration::from_millis(900));
+                }
+            }
+        }
+        self.zeige_laut();
+    }
+
+    fn stumm(&self) {
+        let neu = {
+            let z = self.z.borrow();
+            let Some(s) = z.sitzung.as_ref() else { return };
+            if s.audio.shared.rx_volume() > 0.0 { 0.0 } else { s.cfg.audio.rx_volume.max(0.02) }
+        };
+        self.stelle_laut(neu as f64 * 50.0);
+    }
+
+    fn zeige_laut(&self) {
+        let v = self.z.borrow().sitzung.as_ref().map(|s| s.audio.shared.rx_volume());
+        for w in [self.laut.upcast_ref::<gtk::Widget>(), self.b_laut.upcast_ref()] {
+            w.set_sensitive(v.is_some());
+        }
+        let prozent = (v.unwrap_or(1.0) as f64 * 50.0).round().min(100.0);
+        if (self.laut.value() - prozent).abs() >= 0.5 {
+            self.laut.set_value(prozent);
+        }
+        let stumm = prozent < 0.5;
+        text(&self.laut_text, &if stumm { "AUS".to_string() } else { format!("{prozent:.0} %") });
+        self.laut_symbol.set_visible_child_name(if stumm { "stumm" } else { "laut" });
+        klasse(&self.b_laut, "stumm", stumm);
+        self.b_laut.set_tooltip_text(Some(if stumm { "Ton wieder einschalten" } else { "Stumm schalten" }));
+    }
+
+    // ── Neue Vollversion
+
+    fn suche_version(self: &Rc<Self>) {
+        let a = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let neu = gio::spawn_blocking(echolink::aktuell::suche).await.ok().flatten();
+            if let (Some(a), Some(n)) = (a.upgrade(), neu) {
+                a.zeige_version(n);
+            }
+        });
+    }
+
+    pub fn zeige_version(&self, n: echolink::aktuell::Neu) {
+        self.b_neu.set_label(&format!("↓  VERSION {} LADEN", n.version));
+        self.b_neu.set_visible(true);
+        *self.neu.borrow_mut() = Some(n);
+    }
+
+    fn lade_version(&self) {
+        if let Some(n) = self.neu.borrow().as_ref() {
+            gtk::UriLauncher::new(&n.adresse).launch(Some(&self.fenster), None::<&gio::Cancellable>, |_| {});
+        }
+    }
+
+    /// Liegt ein anderes Fenster des Programms darüber, wird die Oberfläche dunkler.
+    fn dunkel_schritt(&self) {
+        let offen = self.datei_offen.get()
+            || gtk::Window::list_toplevels().iter().filter_map(|w| w.downcast_ref::<gtk::Window>()).any(|w| w != self.fenster.upcast_ref::<gtk::Window>() && w.is_visible() && w.transient_for().is_some());
+        if self.dunkel.is_visible() != offen {
+            self.dunkel.set_visible(offen);
+            klasse(&self.fenster, "abgedunkelt", offen);
         }
     }
 
@@ -456,7 +604,7 @@ impl App {
                     c.registrierung = false;
                     c.email.clear();
                 });
-                melde_system("SaxLink", "Dein Rufzeichen ist freigeschaltet. Viel Freude beim Funken!");
+                melde_system("SAXLINK", "Dein Rufzeichen ist freigeschaltet. Viel Freude beim Funken!");
                 ton(self.z.borrow().sitzung.as_ref().unwrap(), TON_RUNDE);
                 self.oeffne_einstieg(5);
                 return;
@@ -1035,6 +1183,8 @@ impl App {
     // ── Der Takt ────────────────────────────────────────────────────────────────────────────────────────────────
 
     fn schritt(self: &Rc<Self>) -> glib::ControlFlow {
+        self.sende_schritt();
+        self.dunkel_schritt();
         let ergebnis = self.z.borrow_mut().sitzung.as_mut().map(|s| s.poll());
         let fertig = {
             let z = self.z.borrow();
@@ -1190,9 +1340,9 @@ impl App {
                 .collect();
             if !texte.is_empty() {
                 let t = texte.join("\n");
-                self.hinweis.set_text(&t);
+                text(&self.hinweis, &t);
                 z.hinweis_bis = Some(Instant::now() + Duration::from_secs(20));
-                melde_system("SaxLink", &t);
+                melde_system("SAXLINK", &t);
                 ton(s, TON_ALARM);
             }
         }
@@ -1436,7 +1586,10 @@ impl App {
             let mut z = app.z.borrow_mut();
             if let Some(s) = z.sitzung.as_mut() {
                 let sh = &s.audio.shared;
-                sh.set_rx_volume(n.audio.rx_volume);
+                // stumm bleibt stumm, solange die Lautstärke nicht verstellt wurde
+                if sh.rx_volume() > 0.0 || n.audio.rx_volume != s.cfg.audio.rx_volume {
+                    sh.set_rx_volume(n.audio.rx_volume);
+                }
                 sh.set_reduz_ruido(n.audio.reduzir_ruido);
                 sh.set_nivela(n.audio.nivelar);
                 sh.set_roger(&n.audio.roger);
@@ -1444,6 +1597,8 @@ impl App {
                 app.roger.zeige(Some(n.audio.roger.ausgang as usize));
                 s.cfg = n;
             }
+            drop(z);
+            app.zeige_laut();
         });
     }
 }
@@ -1647,8 +1802,9 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
     let ton_cfg = if demo { demo_cfg.audio.clone() } else { geladen.as_ref().map(|c| c.audio.clone()).unwrap_or_default() };
 
     // Auf kleinen Bildschirmen rücken die Spalten enger zusammen, sonst passt das Fenster nicht hinein
-    let breite = gdk::Display::default().and_then(|d| d.monitors().item(0)).and_downcast::<gdk::Monitor>().map_or(1920, |m| m.geometry().width());
-    let schmal = breite < 1500;
+    let breite = gdk::Display::default().and_then(|d| d.monitors().item(0)).and_downcast::<gdk::Monitor>().map_or((1920, 1080), |m| (m.geometry().width(), m.geometry().height()));
+    let schmal = breite.0 < 1500;
+    let flach = breite.1 < 860;
 
     let app = Rc::new_cyclic(|schwach: &Weak<App>| {
         // Jeder Rückruf holt sich die App erst, wenn er gebraucht wird
@@ -1658,14 +1814,30 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
                 move |$($p $(: $t)?),*| { if let Some($a) = w.upgrade() { $k } }
             }};
         }
-        let fenster = gtk::ApplicationWindow::builder().application(gapp).title("SaxLink").default_width(1280).default_height(780).build();
+        let fenster = gtk::ApplicationWindow::builder().application(gapp).title("SAXLINK").default_width(1280).default_height(780).build();
         fenster.maximize();
 
         // Kopfzeile
         let kopf = gtk::HeaderBar::new();
         let links = waagrecht(14);
         links.set_margin_start(6);
-        links.append(&label("SaxLink", &["programm"]));
+        let name = waagrecht(5);
+        name.append(&label("SAXLINK", &["programm"]));
+        // hochgestellt, oben bündig mit den Großbuchstaben
+        let fassung = label(&echolink::versao(), &["fassung"]);
+        fassung.set_valign(gtk::Align::Center);
+        fassung.set_margin_bottom(7);
+        fassung.set_tooltip_text(Some("Version"));
+        name.append(&fassung);
+        links.append(&name);
+        let b_neu = gtk::Button::new();
+        b_neu.add_css_class("neu");
+        b_neu.set_valign(gtk::Align::Center);
+        b_neu.set_focus_on_click(false);
+        b_neu.set_tooltip_text(Some("Den Installer der neuen Version herunterladen"));
+        b_neu.set_visible(false);
+        b_neu.connect_clicked(ruf!(|a, _| a.lade_version()));
+        links.append(&b_neu);
         let ich = waagrecht(7);
         let punkt = waagrecht(0);
         punkt.add_css_class("punkt");
@@ -1835,9 +2007,11 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         k.append(&t);
         let b_adif = knopf("ADIF EXPORTIEREN");
         b_adif.connect_clicked(ruf!(|a, _| {
-            let d = gtk::FileDialog::builder().title("Logbuch exportieren").initial_name("SaxLink.adi").modal(true).build();
+            let d = gtk::FileDialog::builder().title("Logbuch exportieren").initial_name("SAXLINK.adi").modal(true).build();
             let a2 = a.clone();
+            a.datei_offen.set(true);
             d.save(Some(&a.fenster), None::<&gio::Cancellable>, move |r| {
+                a2.datei_offen.set(false);
                 let Some(pfad) = r.ok().and_then(|f| f.path()) else { return };
                 let r = {
                     let z = a2.z.borrow();
@@ -1893,14 +2067,14 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         mitte.set_hexpand(true);
         mitte.set_width_request(if schmal { 330 } else { 380 });
         let innen = senkrecht(0);
-        rand(&innen, 28, if schmal { 12 } else { 28 }, 8);
+        rand(&innen, if flach { 12 } else { 28 }, if schmal { 12 } else { 28 }, 8);
         innen.set_vexpand(true);
         let mitten = |l: &gtk::Label| {
             l.set_xalign(0.5);
             l.set_justify(gtk::Justification::Center);
         };
         let lage = label("", &["lage-text"]);
-        let gross = label("SaxLink", &["gross"]);
+        let gross = label("SAXLINK", &["gross"]);
         gross.set_ellipsize(pango::EllipsizeMode::End);
         let ort = label("", &["leise"]);
         ort.set_wrap(true);
@@ -1911,7 +2085,10 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         let welle = Flaeche::welle();
         welle.widget.set_halign(gtk::Align::Center);
         welle.widget.set_content_width(300);
-        rand(&welle.widget, 18, 0, 20);
+        if flach {
+            welle.widget.set_content_height(66);
+        }
+        rand(&welle.widget, if flach { 4 } else { 18 }, 0, if flach { 6 } else { 20 });
         innen.append(&welle.widget);
         let taste = Flaeche::taste();
         let ueber = gtk::Overlay::new();
@@ -1943,7 +2120,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         innen.append(&ueber);
         let k = waagrecht(18);
         k.set_halign(gtk::Align::Center);
-        k.set_margin_top(22);
+        k.set_margin_top(if flach { 10 } else { 22 });
         let (k1, k_rasten, _) = kreis("changes-allow-symbolic", "EINRASTEN");
         k_rasten.set_tooltip_text(Some("Einmal drücken startet die Sendung, noch einmal beendet sie"));
         k_rasten.connect_clicked(ruf!(|a, _| a.raste()));
@@ -1962,6 +2139,32 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         hinweis.set_lines(4);
         hinweis.set_ellipsize(pango::EllipsizeMode::End);
         innen.append(&hinweis);
+        let k = waagrecht(8);
+        k.set_halign(gtk::Align::Center);
+        k.set_margin_bottom(if flach { 2 } else { 14 });
+        let laut_symbol = gtk::Stack::new();
+        laut_symbol.add_named(&menue::symbol_gross(menue::S_LAUT, 20), Some("laut"));
+        laut_symbol.add_named(&menue::symbol_gross(menue::S_STUMM, 20), Some("stumm"));
+        let b_laut = gtk::Button::new();
+        b_laut.set_child(Some(&laut_symbol));
+        b_laut.add_css_class("lautsprecher");
+        b_laut.set_valign(gtk::Align::Center);
+        b_laut.set_focus_on_click(false);
+        b_laut.connect_clicked(ruf!(|a, _| a.stumm()));
+        let laut = stil::schieber(gtk::Orientation::Horizontal, (0.0, 100.0), 1.0, ton_cfg.rx_volume * 50.0, Some(50.0));
+        laut.add_css_class("voll");
+        laut.add_css_class("fein");
+        laut.set_width_request(if schmal { 210 } else { 320 });
+        laut.set_focus_on_click(false);
+        laut.set_tooltip_text(Some("Lautstärke der Ausgabe, Doppelklick stellt auf 50 %"));
+        laut.connect_value_changed(ruf!(|a, s| a.stelle_laut(s.value())));
+        let laut_text = label("", &["klein", "leise"]);
+        laut_text.set_width_chars(5);
+        laut_text.set_xalign(1.0);
+        k.append(&b_laut);
+        k.append(&laut);
+        k.append(&laut_text);
+        innen.append(&k);
         let k = waagrecht(14);
         k.set_halign(gtk::Align::Center);
         k.append(&label("ROGERPIEP", &["ueberschrift"]));
@@ -2082,7 +2285,14 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         leiste_innen.append(&leiste_stapel);
         leiste.append(&leiste_innen);
         raiz.append(&leiste);
-        fenster.set_child(Some(&raiz));
+        // darüber die Abdunklung, sobald ein anderes Fenster offen ist
+        let dunkel = waagrecht(0);
+        dunkel.add_css_class("dunkel");
+        dunkel.set_visible(false);
+        let ganz = gtk::Overlay::new();
+        ganz.set_child(Some(&raiz));
+        ganz.add_overlay(&dunkel);
+        fenster.set_child(Some(&ganz));
 
         // Leertaste sendet, außer man schreibt gerade
         let tasten = gtk::EventControllerKey::new();
@@ -2142,10 +2352,12 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
             schmal, fenster, punkt, rufzeichen, menue_zu, b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
             titel, untertitel, b_land, suche, b_frei, listen, laender, liste, sieb, gesiebt, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
             taste_hinweis, k_rasten, k_aufnahme, k_trennen, t_aufnahme, t_trennen, hinweis, roger, karte, log_liste, log_leer, runden,
-            assist, dabei, chat, chat_rolle, chat_feld, spektrum, werte,
+            assist, dabei, chat, chat_rolle, chat_feld, spektrum, werte, laut, laut_text, laut_symbol, b_laut, b_neu, dunkel,
+            neu: RefCell::new(None),
+            datei_offen: Cell::new(false),
             einstieg: RefCell::new(None),
             z: RefCell::new(Zustand {
-                sitzung: None, demo, gesehen: 0, schliesst: None, neustart: false, gehalten: false, leertaste: false, eingerastet: false,
+                sitzung: None, demo, gesehen: 0, schliesst: None, neustart: false, gehalten: false, sende_um: None, leertaste: false, eingerastet: false,
                 vox: false, vox_bis: None, empfang_ende: None, qso: None, logbuch: Vec::new(), liste_neu_um: None, vorige_liste: None,
                 hinweis_bis: None, cq: None, minute: 0, geprueft: None, neu: false, sichern_um: None, 
                 auswahl: Auswahl::Stationen(Ort::Welt, None), offen: None, nur_freie: false, zahlen: Zahlen::default(), log_qsos: true,
@@ -2165,13 +2377,23 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
             Some(cfg) if cfg.complete() => app.starte(cfg),
             _ => {
                 if let Some(e) = lesefehler {
-                    dialog(&app.fenster, "Die Einstellungen sind nicht lesbar", &e);
+                    // über der Anleitung, die gleich erscheint
+                    let a = Rc::downgrade(&app);
+                    glib::timeout_add_local_once(Duration::from_millis(1300), move || {
+                        if let Some(a) = a.upgrade() {
+                            dialog(&a.fenster, "Die Einstellungen sind nicht lesbar", &e);
+                        }
+                    });
                 }
                 // die Ports sind noch frei: jetzt im Hintergrund prüfen, ob die direkte Verbindung geht
                 netztest::im_hintergrund();
-                app.oeffne_einstieg(1);
+                app.spaeter(|a| a.oeffne_einstieg(1));
             }
         }
+    }
+    app.zeige_laut();
+    if !demo {
+        app.suche_version();
     }
     app.fuelle_logbuch();
     let a = Rc::downgrade(&app);
@@ -2180,6 +2402,16 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
 }
 
 impl App {
+    /// Kurz nach dem Start, wenn das Hauptfenster seinen Platz hat: Fenster darüber liegen dann in der Mitte.
+    fn spaeter(self: &Rc<Self>, tu: impl FnOnce(&Rc<App>) + 'static) {
+        let a = Rc::downgrade(self);
+        glib::timeout_add_local_once(Duration::from_millis(600), move || {
+            if let Some(a) = a.upgrade() {
+                tu(&a);
+            }
+        });
+    }
+
     /// Menü, Leiste und Assistent nach den Einstellungen; am Anfang zeigt die Liste das eigene Land.
     fn richte_ein(self: &Rc<Self>, cfg: &Config) {
         self.menue.raiz.set_visible(!cfg.menue.ausgeblendet);
@@ -2194,10 +2426,16 @@ impl App {
             self.hinweise(&t);
         }
         self.zeige_leiste(cfg.assist.zeigen.then_some(0));
+        self.zeige_laut();
         self.siebe();
     }
 
     fn starte(self: &Rc<Self>, mut cfg: Config) {
+        if cfg.merke_echotest() && let Err(e) = config::actualiza(|c| {
+            c.merke_echotest();
+        }) {
+            echolink::log!("favorites not saved: {e:#}");
+        }
         let netz = netztest::anwenden(&mut cfg);
         MELDEN.store(cfg.notificacoes, Ordering::Relaxed);
         let aktiv = Arc::new(AtomicBool::new(true));
@@ -2206,19 +2444,19 @@ impl App {
         let melder: Notifier = Box::new(move |n: Notice| {
             if !aktiv.load(Ordering::Relaxed) {
                 match n {
-                    Notice::Incoming(c) => melde_system("SaxLink", &format!("{c} ruft dich an.")),
+                    Notice::Incoming(c) => melde_system("SAXLINK", &format!("{c} ruft dich an.")),
                     Notice::Chat(c) => melde_system("Neue Nachricht", c.trim_end_matches(['\r', '\n', '\0'])),
                 }
             }
         });
         let (gesperrt, runden, eigene) = (sperre(&cfg.recusa), cfg.agenda.clone(), cfg.clone());
-        match Session::start(cfg, "SaxLink", Some(melder), gesperrt) {
+        match Session::start(cfg, "SAXLINK", Some(melder), gesperrt) {
             Ok(s) => {
                 self.z.borrow_mut().sitzung = Some(s);
                 self.richte_ein(&eigene);
                 // beim Anlegen steht der Einstieg schon offen, nach einem Neustart geht es beim Warten weiter
                 if eigene.registrierung && self.einstieg.borrow().is_none() {
-                    self.oeffne_einstieg(4);
+                    self.spaeter(|a| a.oeffne_einstieg(4));
                 }
                 agenda::poe(&self.runden, runden);
                 if let Some(t) = netz {
@@ -2230,7 +2468,7 @@ impl App {
                     Some(p) => format!("Der UDP-Port {} ist belegt. Beende das andere EchoLink-Programm und starte SaxLink neu, oder wähle in den Einstellungen unter Verbindung den automatischen Proxy.", p.0),
                     None => format!("{e:#}"),
                 };
-                dialog(&self.fenster, "SaxLink kann nicht starten", &t);
+                self.spaeter(move |a| dialog(&a.fenster, "SaxLink kann nicht starten", &t));
             }
         }
     }

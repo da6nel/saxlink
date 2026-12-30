@@ -1,7 +1,7 @@
 // SaxLink © 2026 Daniel Gappel, DA6NEL. Lizenz: GPL v3 oder später.
 //! Die Einstellungen: links die Bereiche, rechts immer nur ein Thema.
 
-use crate::stil::{Wahl, label, rand, schieber, senkrecht, waagrecht};
+use crate::stil::{Wahl, label, text, rand, schieber, senkrecht, waagrecht};
 use echolink::audio::{self, Shared};
 use echolink::config::{AssistCfg, Config, Loggen, ModoPtt};
 use echolink::roger::{self, HZ, Hoerer, RogerCfg, WPM};
@@ -10,7 +10,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const BEREICHE: [&str; 6] = ["Station", "Verbindung", "Ton", "Rogerpiep", "QSO-Assistent", "Allgemein"];
+pub const BEREICHE: [&str; 7] = ["Station", "Verbindung", "Ton", "Rogerpiep", "QSO-Assistent", "Allgemein", "Spende"];
+const BETRAEGE: [u32; 3] = [5, 10, 20];
+/// Das PayPal-Konto von DA6NEL, vom Autor für die Spenden bestimmt.
+const PAYPAL: &str = "paypal.me/dgappel";
+
+/// Die Spendenseite von PayPal mit Empfänger und Betrag; bezahlt wird nur dort.
+fn spendenseite(euro: u32) -> String {
+    format!("https://www.paypal.com/donate/?business={}&amount={euro}&currency_code=EUR&item_name=SAXLINK&no_recurring=1", PAYPAL.replace('@', "%40"))
+}
 
 fn gruppe() -> gtk::Box {
     let g = senkrecht(0);
@@ -44,9 +52,9 @@ fn zeile(g: &gtk::Box, name: &str, w: &impl IsA<gtk::Widget>) -> gtk::Box {
     z
 }
 
-fn feld(text: &str, breite: i32, platzhalter: &str) -> gtk::Entry {
+fn feld(inhalt: &str, breite: i32, platzhalter: &str) -> gtk::Entry {
     let e = gtk::Entry::new();
-    e.set_text(text);
+    e.set_text(inhalt);
     e.set_width_request(breite);
     e.set_placeholder_text(Some(platzhalter));
     gtk::prelude::EntryExt::set_alignment(&e, 1.0);
@@ -203,7 +211,7 @@ pub fn oeffne(
     let g = gruppe();
     let mikrofon = geraete(&ein, &cfg.audio.input);
     let lautsprecher = geraete(&aus, &cfg.audio.output);
-    let laut = schieber(gtk::Orientation::Horizontal, (0.0, 200.0), 5.0, cfg.audio.rx_volume * 100.0, Some(100.0));
+    let laut = schieber(gtk::Orientation::Horizontal, (0.0, 200.0), 2.0, cfg.audio.rx_volume * 100.0, Some(100.0));
     laut.set_width_request(260);
     laut.add_css_class("voll");
     zeile(&g, "Mikrofon", &mikrofon);
@@ -216,6 +224,8 @@ pub fn oeffne(
     let angleichen = schalter(cfg.audio.nivelar);
     zeile(&g, "Rauschen unterdrücken", &rauschen);
     zeile(&g, "Laute und leise Stationen angleichen", &angleichen);
+    let ton_senden = schalter(cfg.ton_senden);
+    zeile(&g, "Kurzer Ton beim Drücken von SPRECHEN, nur für dich", &ton_senden);
     s.append(&g);
     let g = gruppe();
     g.set_margin_top(10);
@@ -434,7 +444,44 @@ pub fn oeffne(
         "© 2026 Daniel Gappel, DA6NEL. Freie Software unter der GPL v3. SaxLink beruht auf LogBeamLink von Octávio Filipe Pereira Gonçalves (CT7BFV) und echolink-tui von KI6UIT. Länder: cty.dat von AD1C. Karte: Natural Earth. Flaggen: Twemoji (CC BY 4.0). EchoLink® ist eine eingetragene Marke von Synergenics, LLC. SaxLink steht mit dem Anbieter in keiner Verbindung.",
     ));
     stapel.add_named(&s, Some(BEREICHE[5]));
-    stapel.set_visible_child_name(BEREICHE[bereich.min(5)]);
+    // ── Spende
+    let s = seite("Spende");
+    let l = label("SaxLink ist kostenlos und bleibt es. Wenn dir das Programm gefällt, kannst du die Weiterentwicklung mit einer freiwilligen Spende unterstützen.", &[]);
+    l.set_wrap(true);
+    l.set_max_width_chars(62);
+    rand(&l, 0, 16, 10);
+    s.append(&l);
+    let g = gruppe();
+    let k = waagrecht(12);
+    let betrag = Rc::new(std::cell::Cell::new(BETRAEGE[1]));
+    let spenden = gtk::Button::with_label(&format!("{} € SPENDEN", betrag.get()));
+    spenden.add_css_class("an");
+    spenden.set_width_request(130);
+    let (b2, s2) = (betrag.clone(), spenden.clone());
+    let wahl = Wahl::neu("segmente", &["5 €", "10 €", "20 €"], Some(1), move |i| {
+        b2.set(BETRAEGE[i]);
+        s2.set_label(&format!("{} € SPENDEN", BETRAEGE[i]));
+    });
+    wahl.kasten.set_valign(gtk::Align::Center);
+    spenden.set_valign(gtk::Align::Center);
+    k.append(&wahl.kasten);
+    k.append(&spenden);
+    zeile(&g, "Spende per PayPal", &k);
+    s.append(&g);
+    s.append(&hinweis("PayPal öffnet sich im Browser. Dort siehst du Empfänger und Betrag und bestätigst die Zahlung selbst. SaxLink erfährt davon nichts. Eine Spendenbescheinigung gibt es nicht."));
+    let stand = label("", &["klein", "akzent"]);
+    stand.set_wrap(true);
+    rand(&stand, 0, 16, 0);
+    s.append(&stand);
+    let w2 = w.downgrade();
+    spenden.connect_clicked(move |_| {
+        let stand = stand.clone();
+        gtk::UriLauncher::new(&spendenseite(betrag.get())).launch(w2.upgrade().as_ref(), None::<&gtk::gio::Cancellable>, move |r| {
+            text(&stand, if r.is_ok() { "Danke! PayPal ist jetzt in deinem Browser geöffnet." } else { "Der Browser ließ sich nicht öffnen." });
+        });
+    });
+    stapel.add_named(&s, Some(BEREICHE[6]));
+    stapel.set_visible_child_name(BEREICHE[bereich.min(6)]);
 
     let rechts = senkrecht(10);
     rechts.set_hexpand(true);
@@ -456,9 +503,9 @@ pub fn oeffne(
     w.set_child(Some(&raiz));
 
     {
-        let (w, ton, alt) = (w.clone(), ton.clone(), cfg.audio.rx_volume);
+        let (w, ton, alt) = (w.clone(), ton.clone(), ton.as_ref().map(|t| t.rx_volume()));
         abbrechen.connect_clicked(move |_| {
-            if let Some(t) = &ton {
+            if let (Some(t), Some(alt)) = (&ton, alt) {
                 t.set_rx_volume(alt);
             }
             w.close();
@@ -473,7 +520,7 @@ pub fn oeffne(
             n.name = name.text().trim().to_string();
             n.location = ort.text().trim().to_string();
             n.info_texto = info.text().split(" / ").map(str::trim).collect::<Vec<_>>().join("\n").trim().to_string();
-            let melde = |t: &str| fehler.set_text(t);
+            let melde = |t: &str| text(&fehler, t);
             if !echolink::session::parece_indicativo(&n.callsign) {
                 return melde("Trage unter Station ein gültiges Rufzeichen ein.");
             }
@@ -505,6 +552,7 @@ pub fn oeffne(
             n.ptt.vox_nivel = vox_schwelle.value() as f32 / 100.0;
             n.notificacoes = melden.is_active();
             n.sons = toene.is_active();
+            n.ton_senden = ton_senden.is_active();
             let l = locator.text().trim().to_uppercase();
             if !l.is_empty() && echolink::qrz::locator(&l).is_none() {
                 return melde("Der Locator unter QSO-Assistent ist ungültig. Beispiel: JO60PU.");
@@ -519,6 +567,7 @@ pub fn oeffne(
                 hochladen: hochladen.is_active(),
                 qrz_schluessel: qrz_schluessel.text().trim().to_string(),
                 locator: l,
+                karte_zu: cfg.assist.karte_zu,
             };
             n.adif_banda = band.text().trim().to_string();
             n.adif_modo = modus.text().trim().to_string();
@@ -540,4 +589,18 @@ pub fn oeffne(
         erstes_feld.grab_focus();
     }
     w
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn die_spende_nennt_empfaenger_und_betrag() {
+        for b in BETRAEGE {
+            let u = spendenseite(b);
+            assert!(u.starts_with("https://www.paypal.com/donate/?business=dgappel&"));
+            assert!(u.contains(&format!("&amount={b}&currency_code=EUR&")));
+        }
+    }
 }

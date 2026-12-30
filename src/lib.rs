@@ -1,6 +1,7 @@
 //! EchoLink station core (from echolink-tui by KI6UIT), extended by LogBeamLink (CT7BFV) and by SaxLink (DA6NEL, 2026: klang.rs, roger.rs, both in
 //! the audio path and the engine).
 
+pub mod aktuell;
 pub mod audio;
 pub mod config;
 pub mod cq;

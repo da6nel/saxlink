@@ -14,9 +14,9 @@
 
 [Setup]
 AppId={{B7C0E1D4-3A5F-4E0B-9C64-DA6E1AC0F0B2}
-AppName=SaxLink
+AppName=SAXLINK
 AppVersion={#Version}
-AppVerName=SaxLink {#Version}
+AppVerName=SAXLINK {#Version}
 AppPublisher=Daniel Gappel DA6NEL
 AppCopyright=© 2026 Daniel Gappel DA6NEL, Octávio Filipe Pereira Gonçalves CT7BFV, KI6UIT · GPL-3.0-or-later
 VersionInfoVersion={#Version}.0
@@ -31,7 +31,7 @@ OutputDir={#Ziel}
 OutputBaseFilename=SaxLink-Setup-{#Version}
 SetupIconFile=saxlink.ico
 UninstallDisplayIcon={app}\bin\saxlink.exe
-UninstallDisplayName=SaxLink
+UninstallDisplayName=SAXLINK
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -47,15 +47,18 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Type: filesandordirs; Name: "{app}\bin"
 Type: filesandordirs; Name: "{app}\lib"
 Type: filesandordirs; Name: "{app}\share"
+; Windows behält sonst die alte Schreibweise SaxLink
+Type: files; Name: "{autoprograms}\SaxLink.lnk"
+Type: files; Name: "{autodesktop}\SaxLink.lnk"; Tasks: desktopicon
 
 [Files]
 Source: "{#Ordner}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\SaxLink"; Filename: "{app}\bin\saxlink.exe"; WorkingDir: "{app}\bin"; AppUserModelID: "de.da6nel.SaxLink"
-Name: "{autodesktop}\SaxLink"; Filename: "{app}\bin\saxlink.exe"; WorkingDir: "{app}\bin"; AppUserModelID: "de.da6nel.SaxLink"; Tasks: desktopicon
+Name: "{autoprograms}\SAXLINK"; Filename: "{app}\bin\saxlink.exe"; WorkingDir: "{app}\bin"; AppUserModelID: "de.da6nel.SaxLink"
+Name: "{autodesktop}\SAXLINK"; Filename: "{app}\bin\saxlink.exe"; WorkingDir: "{app}\bin"; AppUserModelID: "de.da6nel.SaxLink"; Tasks: desktopicon
 
 [Run]
 ; einmal je Rechner: sind die UDP-Ports 5198 und 5199 von außen erreichbar? Die Installation scheitert nie daran.
 Filename: "{app}\bin\saxlink.exe"; Parameters: "--netztest"; StatusMsg: "Die Verbindung zum EchoLink-Netz wird geprüft ..."; Flags: runhidden waituntilterminated
-Filename: "{app}\bin\saxlink.exe"; Description: "{cm:LaunchProgram,SaxLink}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\bin\saxlink.exe"; Description: "{cm:LaunchProgram,SAXLINK}"; Flags: nowait postinstall skipifsilent

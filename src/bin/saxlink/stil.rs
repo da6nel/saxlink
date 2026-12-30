@@ -15,6 +15,23 @@ window { font-family: "Segoe UI Variable Text", "Segoe UI", "Inter", "Ubuntu", "
 headerbar { background: #f5f5f7; border-bottom: 1px solid #e3e3e8; box-shadow: none; min-height: 50px; padding: 0 10px; color: #1d1d1f; }
 .mono { font-family: "DA6NEL Mono", "Cascadia Mono", "Consolas", monospace, "LogBeamLink Flags"; }
 .programm { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 21px; font-weight: 400; }
+.fassung { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 11.5px; font-weight: 300; letter-spacing: 0.4px; color: #6e6e73; }
+@keyframes neu { from { box-shadow: 0 0 0 0 rgba(11,122,156,0.45); } 70% { box-shadow: 0 0 0 9px rgba(11,122,156,0); } to { box-shadow: 0 0 0 9px rgba(11,122,156,0); } }
+button.neu { background-color: #0b7a9c; color: #ffffff; border-radius: 14px; font-size: 11px; font-weight: 600; min-height: 18px; padding: 5px 12px; animation: neu 2.4s ease-out infinite; }
+button.neu:hover { background-color: #096883; }
+.dunkel { background-color: rgba(20,22,28,0.42); }
+headerbar { transition: filter 160ms; }
+.abgedunkelt headerbar { filter: brightness(0.61); }
+.karte.flach { padding: 0; }
+.segmente.eng-karte button { font-size: 10.5px; min-height: 16px; padding: 4px 9px; }
+button.rundknopf { background-color: #e6e6eb; color: #1d1d1f; border-radius: 11px; min-width: 22px; min-height: 22px; padding: 0; font-size: 15px; font-weight: 500; }
+button.rundknopf:hover { background-color: #d0d0d8; }
+.karten-ruf { font-size: 13px; text-shadow: 0 0 2px #f7f7f9, 0 0 2px #f7f7f9, 0 0 3px #f7f7f9; }
+.karten-ort { font-size: 9px; color: #5c5c62; letter-spacing: 0.3px; }
+button.lautsprecher { background-color: transparent; border-radius: 16px; min-width: 22px; min-height: 22px; padding: 5px; }
+button.lautsprecher:hover { background-color: #ececf0; }
+button.lautsprecher.stumm { color: #a8420f; }
+scale.fein trough, scale.fein highlight { min-height: 2px; }
 .leise { color: #6e6e73; }
 .klein { font-size: 12px; }
 .ueberschrift { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: #6e6e73; }
@@ -201,9 +218,33 @@ pub fn klasse(w: &impl IsA<gtk::Widget>, name: &str, an: bool) {
 
 /// Setzt den Text nur, wenn er sich ändert.
 pub fn text(l: &gtk::Label, t: &str) {
-    if l.text() != t {
-        l.set_text(t);
+    let t = mit_namen(t);
+    if l.text().as_str() != t {
+        l.set_attributes(schrift(&t).as_ref());
+        l.set_text(&t);
     }
+}
+
+const NAME: &str = "SAXLINK";
+
+/// Der Programmname steht überall in Großbuchstaben.
+pub fn mit_namen(t: &str) -> std::borrow::Cow<'_, str> {
+    if t.contains("SaxLink") { t.replace("SaxLink", NAME).into() } else { t.into() }
+}
+
+/// Und überall in DA6NEL Mono, auch mitten im Satz.
+fn schrift(t: &str) -> Option<gtk::pango::AttrList> {
+    let stellen: Vec<usize> = t.match_indices(NAME).map(|(i, _)| i).collect();
+    (!stellen.is_empty()).then(|| {
+        let l = gtk::pango::AttrList::new();
+        for i in stellen {
+            let mut a = gtk::pango::AttrString::new_family("DA6NEL Mono");
+            a.set_start_index(i as u32);
+            a.set_end_index((i + NAME.len()) as u32);
+            l.insert(a);
+        }
+        l
+    })
 }
 
 pub fn senkrecht(abstand: i32) -> gtk::Box {
@@ -222,7 +263,9 @@ pub fn rand(w: &impl IsA<gtk::Widget>, oben: i32, seite: i32, unten: i32) {
 }
 
 pub fn label(t: &str, klassen: &[&str]) -> gtk::Label {
-    let l = gtk::Label::new(Some(t));
+    let t = mit_namen(t);
+    let l = gtk::Label::new(Some(&t));
+    l.set_attributes(schrift(&t).as_ref());
     l.set_xalign(0.0);
     klassen.iter().for_each(|k| l.add_css_class(k));
     l

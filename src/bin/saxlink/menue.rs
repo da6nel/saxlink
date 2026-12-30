@@ -115,6 +115,8 @@ const S_GLOCKE: &str = "M4.500 12.500V8a4.500 4.500 0 0 1 9 0v4.500M3.200 12.500
 const S_BUCH: &str = "M4 2.800h10v12.400H4zM6.700 6h4.600M6.700 9h4.600M6.700 12h2.600";
 const S_KALENDER: &str = "M3 4.200h12v11H3zM3 7.500h12M6 2.700v2.600M12 2.700v2.600";
 
+pub const S_LAUT: &str = "M2.8 7H5.3L9 4V14L5.3 11H2.8ZM11.4 6.8A3.1 3.1 0 0 1 11.4 11.2M13.3 4.9A5.8 5.8 0 0 1 13.3 13.1";
+pub const S_STUMM: &str = "M2.8 7H5.3L9 4V14L5.3 11H2.8ZM11.8 7.2L15.4 10.8M15.4 7.2L11.8 10.8";
 pub const S_PERSON: &str = S_NUTZER;
 
 fn symbol(pfad: &'static str) -> gtk::DrawingArea {

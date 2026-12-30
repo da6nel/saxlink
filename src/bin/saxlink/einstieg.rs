@@ -113,7 +113,7 @@ pub fn oeffne(app: &Rc<App>, erste: usize) -> Rc<Einstieg> {
     let raiz = senkrecht(22);
     rand(&raiz, 22, 42, 26);
     let k = waagrecht(7);
-    let l = label("SaxLink", &["programm"]);
+    let l = label("SAXLINK", &["programm"]);
     l.set_hexpand(true);
     k.append(&l);
     let punkte = waagrecht(7);
@@ -215,9 +215,9 @@ pub fn oeffne(app: &Rc<App>, erste: usize) -> Rc<Einstieg> {
             let t = |f: &gtk::Entry| f.text().trim().to_string();
             let (r, m, n, o) = (t(&ruf).to_uppercase(), t(&email), t(&name), t(&ort));
             if let Err(f) = pruefe(&r, &m, &n, &o, &p1.text(), &p2.text()) {
-                return fehler.set_text(f);
+                return crate::stil::text(&fehler, f);
             }
-            fehler.set_text("");
+            crate::stil::text(&fehler, "");
             let mut c = config::load().ok().flatten().unwrap_or_else(config::Config::blank);
             (c.callsign, c.email, c.name, c.location, c.password, c.registrierung) = (r, m, n, o, p1.text().to_string(), true);
             match a.registriere(c) {
@@ -226,7 +226,7 @@ pub fn oeffne(app: &Rc<App>, erste: usize) -> Rc<Einstieg> {
                         e.zeige(3);
                     }
                 }
-                Err(f) => fehler.set_text(&f),
+                Err(f) => crate::stil::text(&fehler, &f),
             }
         });
     }

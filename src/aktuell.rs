@@ -1,0 +1,74 @@
+// SaxLink © 2026 Daniel Gappel, DA6NEL. Lizenz: GPL v3 oder später.
+//! Gibt es eine neue Vollversion? Gefragt wird die Veröffentlichungsseite bei GitHub; Testversionen (dort als
+//! Vorabversion gekennzeichnet) zählen nicht. Übertragen wird dabei nur Name und Nummer des Programms.
+
+use std::time::Duration;
+
+/// Die Adresse der neuesten Vollversion. Leer, solange es keinen öffentlichen Ort dafür gibt: Dann fragt das
+/// Programm nirgends nach. Sonst "https://api.github.com/repos/NAME/PROJEKT/releases/latest".
+pub const QUELLE: &str = "";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Neu {
+    pub version: String,
+    /// Der Installer.
+    pub adresse: String,
+}
+
+fn zahlen(v: &str) -> Option<[u32; 3]> {
+    let mut t = v.trim().trim_start_matches(['v', 'V']).split('.').map(|x| x.parse::<u32>().ok());
+    let r = [t.next()??, t.next()??, t.next().unwrap_or(Some(0))?];
+    t.next().is_none().then_some(r)
+}
+
+/// Liest die Antwort von GitHub; Some nur, wenn die Version neuer ist als `eigene` und einen Installer hat.
+pub fn lies(antwort: &str, eigene: &str) -> Option<Neu> {
+    let j: serde_json::Value = serde_json::from_str(antwort).ok()?;
+    if j["draft"].as_bool() == Some(true) || j["prerelease"].as_bool() == Some(true) {
+        return None;
+    }
+    let version = j["tag_name"].as_str()?.trim_start_matches(['v', 'V']).to_string();
+    if zahlen(&version)? <= zahlen(eigene)? {
+        return None;
+    }
+    let adresse = j["assets"].as_array()?.iter().filter_map(|a| a["browser_download_url"].as_str()).find(|u| u.starts_with("https://github.com/") && u.to_ascii_lowercase().ends_with(".exe"))?;
+    Some(Neu { version, adresse: adresse.to_string() })
+}
+
+pub fn suche() -> Option<Neu> {
+    if QUELLE.is_empty() {
+        return None;
+    }
+    match crate::http::get(QUELLE, Duration::from_secs(15)) {
+        Ok((200, t)) => lies(&t, &crate::versao()),
+        Ok((s, _)) => {
+            crate::log!("version check: HTTP {s}");
+            None
+        }
+        Err(e) => {
+            crate::log!("version check: {e:#}");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn antwort(tag: &str, vorab: bool, url: &str) -> String {
+        format!(r#"{{"tag_name":"{tag}","draft":false,"prerelease":{vorab},"assets":[{{"browser_download_url":"https://github.com/x/y/releases/download/{tag}/quellen.tar"}},{{"browser_download_url":"{url}"}}]}}"#)
+    }
+
+    #[test]
+    fn nur_neuere_vollversionen_mit_installer() {
+        let u = "https://github.com/x/y/releases/download/v1.0.0/SaxLink-Setup-1.0.0.exe";
+        assert_eq!(lies(&antwort("v1.0.0", false, u), "0.2.2"), Some(Neu { version: "1.0.0".into(), adresse: u.into() }));
+        assert_eq!(lies(&antwort("v0.10.0", false, u), "0.9.3").map(|n| n.version), Some("0.10.0".into()));
+        assert_eq!(lies(&antwort("v1.0.0", false, u), "1.0.0"), None);
+        assert_eq!(lies(&antwort("v1.0.0", true, u), "0.2.2"), None);
+        assert_eq!(lies(&antwort("v1.0.0", false, "https://example.org/SaxLink.exe"), "0.2.2"), None);
+        assert_eq!(lies(&antwort("neu", false, u), "0.2.2"), None);
+        assert_eq!(lies("kein JSON", "0.2.2"), None);
+    }
+}
