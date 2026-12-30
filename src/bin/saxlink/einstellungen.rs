@@ -12,12 +12,12 @@ use std::sync::Arc;
 
 pub const BEREICHE: [&str; 7] = ["Station", "Verbindung", "Ton", "Rogerpiep", "QSO-Assistent", "Allgemein", "Spende"];
 const BETRAEGE: [u32; 3] = [5, 10, 20];
-/// Das PayPal-Konto von DA6NEL, vom Autor für die Spenden bestimmt.
-const PAYPAL: &str = "paypal.me/dgappel";
+/// Die PayPal.Me-Seite von DA6NEL, vom Autor für die Spenden bestimmt.
+const PAYPAL: &str = "https://www.paypal.com/paypalme/dgappel";
 
-/// Die Spendenseite von PayPal mit Empfänger und Betrag; bezahlt wird nur dort.
+/// Die Spendenseite von PayPal mit dem Betrag; bezahlt wird nur dort.
 fn spendenseite(euro: u32) -> String {
-    format!("https://www.paypal.com/donate/?business={}&amount={euro}&currency_code=EUR&item_name=SAXLINK&no_recurring=1", PAYPAL.replace('@', "%40"))
+    format!("{PAYPAL}/{euro}EUR")
 }
 
 fn gruppe() -> gtk::Box {
@@ -598,9 +598,7 @@ mod tests {
     #[test]
     fn die_spende_nennt_empfaenger_und_betrag() {
         for b in BETRAEGE {
-            let u = spendenseite(b);
-            assert!(u.starts_with("https://www.paypal.com/donate/?business=dgappel&"));
-            assert!(u.contains(&format!("&amount={b}&currency_code=EUR&")));
+            assert_eq!(spendenseite(b), format!("https://www.paypal.com/paypalme/dgappel/{b}EUR"));
         }
     }
 }
