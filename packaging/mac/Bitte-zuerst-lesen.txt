@@ -1,0 +1,9 @@
+SAXLINK auf dem Mac einrichten
+
+1. SAXLINK auf den Ordner „Applications“ (Programme) ziehen.
+2. SAXLINK im Ordner Programme öffnen. Der Mac meldet, dass er den Entwickler nicht prüfen kann. Auf „Fertig“ klicken.
+3. Systemeinstellungen öffnen, „Datenschutz & Sicherheit“ wählen, nach unten blättern und bei SAXLINK auf
+   „Dennoch öffnen“ klicken. Das ist nur beim ersten Mal nötig.
+4. Fragt der Mac nach dem Mikrofon, erlauben. Sonst hört dich niemand.
+
+Anleitung und Quelltext: https://github.com/da6nel/saxlink

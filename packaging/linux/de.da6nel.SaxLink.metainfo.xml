@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>de.da6nel.SaxLink</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>SAXLINK</name>
+  <summary>EchoLink-Programm für Funkamateure</summary>
+  <description><p>SAXLINK verbindet Funkamateure über das EchoLink-Netz mit Relais, Links und anderen Stationen, mit Equalizer, QSO-Assistent und Logbuch. Du brauchst ein eigenes Amateurfunk-Rufzeichen. Kein offizielles Programm von EchoLink.</p></description>
+  <launchable type="desktop-id">de.da6nel.SaxLink.desktop</launchable>
+  <url type="homepage">https://github.com/da6nel/saxlink</url>
+  <url type="bugtracker">https://github.com/da6nel/saxlink/issues</url>
+  <url type="donation">https://www.paypal.com/paypalme/dgappel</url>
+  <developer id="de.da6nel"><name>Daniel Gappel DA6NEL</name></developer>
+  <content_rating type="oars-1.1"><content_attribute id="social-audio">intense</content_attribute></content_rating>
+</component>

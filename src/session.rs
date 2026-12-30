@@ -28,7 +28,7 @@ const TICK: Duration = Duration::from_secs(10);
 const QUIET_LIST_MIN: Duration = Duration::from_secs(60);
 const LOG_LINES: usize = 500;
 /// Steht im Infotext, den andere Stationen sehen.
-const SYSTEM: &str = if cfg!(windows) { "Windows" } else { "Linux" };
+const SYSTEM: &str = if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "macOS" } else { "Linux" };
 
 /// The times of the directory worker; a test uses short ones.
 struct Times {

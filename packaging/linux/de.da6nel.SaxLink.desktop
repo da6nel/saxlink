@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SAXLINK
+GenericName=EchoLink-Programm
+Comment=Funkgespräche über das EchoLink-Netz, für Funkamateure
+Exec=saxlink
+Icon=de.da6nel.SaxLink
+Terminal=false
+Categories=Network;HamRadio;
+Keywords=EchoLink;Amateurfunk;Funk;Relais;QSO;ham;radio;
+StartupWMClass=de.da6nel.SaxLink

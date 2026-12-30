@@ -1,11 +1,12 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: SaxLink
+Upstream-Name: SAXLINK
 Upstream-Contact: Daniel Gappel DA6NEL
 Source: https://github.com/da6nel/saxlink
 Comment: SaxLink is based on LogBeamLink (https://logbeam.org, https://github.com/octaviofilipepereira/LogBeamLink),
- changed in December 2026: new user interface, equalizer, boost, echo, roger beep. It is not LogBeamLink and is not
+ changed in December 2026: new user interface, equalizer, boost, echo, roger beep, QSO assistant,
+ station map, guided start, packages for Linux and Mac. It is not LogBeamLink and is not
  supported by its author.
- EchoLink® is a registered trademark of Synergenix Interactive, LLC. This project isn't affiliated with or
+ EchoLink® is a registered trademark of Synergenics, LLC. This project isn't affiliated with or
  endorsed by it.
 
 Files: *
@@ -13,9 +14,32 @@ Copyright: 2026 Octávio Filipe Pereira Gonçalves CT7BFV
  2026 Daniel Gappel DA6NEL (changes for SaxLink)
 License: GPL-3+
 
-Files: packaging/schrift/*
+Files: packaging/schrift/*.ttf
 Copyright: 2026 Daniel Gappel DA6NEL
-License: GPL-3+
+License: DA6NEL-Mono
+ The font DA6NEL Mono is a separate work, a file of its own that the program loads. It is not under the GPL. It may be
+ passed on unchanged and free of charge together with SAXLINK and with versions derived from it. Any other use, changing
+ it or passing it on alone needs the permission of Daniel Gappel DA6NEL. The program also works without it.
+
+Files: packaging/windows/LogBeamLinkFlags.ttf
+Copyright: 2020 Twitter, Inc and other contributors (Twemoji)
+ 2022 TalkJS (country-flag-emoji-polyfill)
+Comment: Windows only, changes: see packaging/windows/LogBeamLinkFlags.LICENCE.txt
+License: CC-BY-4.0
+ https://creativecommons.org/licenses/by/4.0/legalcode
+
+Files: */libgsm/*
+Copyright: 1992, 1993, 1994 Jutta Degener and Carsten Bormann, Technische Universitaet Berlin
+Comment: libgsm, the speech codec of EchoLink, comes along with the packages for Windows, Mac and Flatpak.
+License: TU-Berlin-2.0
+ Any use of this software is permitted provided that this notice is not removed and that neither the authors nor the
+ Technische Universitaet Berlin are deemed to have made any representations as to the suitability of this software for
+ any purpose nor are held responsible for any defects of this software. THERE IS ABSOLUTELY NO WARRANTY FOR THIS SOFTWARE.
+
+Files: */crates/*
+Copyright: see packaging/lizenzen/rust-bausteine.txt (all Rust crates built into the program, with their licence texts)
+License: various, all compatible with GPL-3
+ See packaging/lizenzen/rust-bausteine.txt.
 
 Files: src/audio.rs src/config.rs src/directory.rs src/gsm.rs src/lib.rs src/log.rs src/net.rs src/proxy.rs
  src/qso.rs src/rtp.rs src/session.rs
@@ -28,7 +52,7 @@ Files: data/cty.dat
 Copyright: 1994- Jim Reisert AD1C (Country Files, https://www.country-files.com)
 License: MIT
 
-Files: data/terra.bin
+Files: data/terra.bin data/standort.bin
 Copyright: Natural Earth (https://www.naturalearthdata.com), 1:110m land, made smaller for the map; 1:50m countries (as packed by world-atlas) and 1:10m German states for the small map of the QSO assistant
 License: public-domain
  Natural Earth vector and raster map data are in the public domain.

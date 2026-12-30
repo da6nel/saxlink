@@ -17,6 +17,8 @@ mod historico;
 mod klangleiste;
 #[cfg(windows)]
 mod letra;
+#[cfg(target_os = "macos")]
+mod mac;
 mod mapa;
 mod menue;
 mod netztest;
@@ -199,6 +201,8 @@ fn main() -> glib::ExitCode {
         std::thread::sleep(Duration::from_millis(1500));
     }
     echolink::log::init();
+    #[cfg(target_os = "macos")]
+    mac::vorbereiten();
     let ansicht = args.iter().find_map(|a| a.strip_prefix("--demo")).map(|r| r.trim_start_matches('=').to_string());
     let app = gtk::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::NON_UNIQUE).build();
     let laufend: Rc<RefCell<Option<Rc<App>>>> = Rc::default();
@@ -324,7 +328,16 @@ fn melde_system(titel: &str, inhalt: &str) {
     });
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn melde_system(titel: &str, inhalt: &str) {
+    if MELDEN.load(Ordering::Relaxed) {
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", "--", titel, inhalt])
+            .spawn();
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn melde_system(titel: &str, inhalt: &str) {
     if MELDEN.load(Ordering::Relaxed) {
         let _ = std::process::Command::new("notify-send").args(["-a", "SAXLINK", "--", titel, inhalt]).spawn();
@@ -2025,7 +2038,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         b_neu.add_css_class("neu");
         b_neu.set_valign(gtk::Align::Center);
         b_neu.set_focus_on_click(false);
-        b_neu.set_tooltip_text(Some("Den Installer der neuen Version herunterladen"));
+        b_neu.set_tooltip_text(Some("Die neue Version herunterladen"));
         b_neu.set_visible(false);
         b_neu.connect_clicked(ruf!(|a, _| a.lade_version()));
         links.append(&b_neu);

@@ -64,6 +64,7 @@ cp "$R/LICENSE" "$SAI/licencas/LICENSE.txt"
 cp "$R/packaging/copyright" "$SAI/licencas/copyright.txt"
 cp "$R/data/cty.dat.LICENSE" "$SAI/licencas/cty.dat.LICENSE.txt"
 cp "$R/packaging/windows/LogBeamLinkFlags.LICENCE.txt" "$SAI/licencas/"
+cp "$R/packaging/lizenzen/rust-bausteine.txt" "$R/packaging/schrift/LIZENZ.txt" "$R/LIZENZEN.md" "$SAI/licencas/"
 
 # Third-party licences: each file of the folder that comes from the MSYS2 prefix belongs to a package; the licence
 # files of each package go to licencas/terceiros/<package>/, and licencas/terceiros.txt lists the packages with the
@@ -82,8 +83,8 @@ rm -f "$LISTA"
     echo
     echo "The program folder carries libraries, icons and texts of MSYS2 (https://www.msys2.org, UCRT64), each one"
     echo "under its own licence. The licence files of each package are in the folder terceiros\\<package>. The source"
-    echo "of every package, as MSYS2 published it, is available from Daniel Gappel (DA6NEL) on request, in the"
-    echo "file SaxLink-<version>-windows-sources.tar,"
+    echo "of every package, as MSYS2 published it, is on the release page of SAXLINK"
+    echo "(https://github.com/da6nel/saxlink/releases) in the file SAXLINK-<version>-Windows-Bibliotheken-Quellen.tar,"
     echo "and at the address given for each package."
     for k in $PACOTES; do
         v=$(pacman -Q "$k" | cut -d' ' -f2)

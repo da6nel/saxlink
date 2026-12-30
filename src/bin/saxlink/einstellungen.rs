@@ -424,12 +424,12 @@ pub fn oeffne(
     let g = gruppe();
     let melden = schalter(cfg.notificacoes);
     let toene = schalter(cfg.sons);
-    zeile(&g, "Windows-Benachrichtigungen", &melden);
+    zeile(&g, if cfg!(windows) { "Windows-Benachrichtigungen" } else { "Benachrichtigungen des Systems" }, &melden);
     zeile(&g, "Töne beim Verbinden und Trennen", &toene);
     s.append(&g);
     s.append(&abschnitt("ÜBER SAXLINK"));
     let g = gruppe();
-    zeile(&g, "Version", &label(&format!("{} Testversion", echolink::versao()), &["leise"]));
+    zeile(&g, "Version", &label(&echolink::versao(), &["leise"]));
     zeile(&g, "Aktivitätsprotokoll", &{
         let b = gtk::Button::with_label("ORDNER ÖFFNEN");
         let w2 = w.clone();
@@ -441,7 +441,7 @@ pub fn oeffne(
     });
     s.append(&g);
     s.append(&hinweis(
-        "© 2026 Daniel Gappel, DA6NEL. Freie Software unter der GPL v3. SaxLink beruht auf LogBeamLink von Octávio Filipe Pereira Gonçalves (CT7BFV) und echolink-tui von KI6UIT. Länder: cty.dat von AD1C. Karte: Natural Earth. Flaggen: Twemoji (CC BY 4.0). EchoLink® ist eine eingetragene Marke von Synergenics, LLC. SaxLink steht mit dem Anbieter in keiner Verbindung.",
+        "© 2026 Daniel Gappel, DA6NEL. Freie Software unter der GPL v3. SaxLink beruht auf LogBeamLink von Octávio Filipe Pereira Gonçalves (CT7BFV) und echolink-tui von KI6UIT. Länder: cty.dat von AD1C. Karte: Natural Earth. Flaggen unter Windows: Twemoji (CC BY 4.0). Rauschminderung: nnnoiseless. Ohne jede Gewährleistung. EchoLink® ist eine eingetragene Marke von Synergenics, LLC. SaxLink steht mit dem Anbieter in keiner Verbindung.",
     ));
     stapel.add_named(&s, Some(BEREICHE[5]));
     // ── Spende

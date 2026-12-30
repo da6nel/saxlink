@@ -1,0 +1,267 @@
+# SAXLINK bauen: Windows, Linux und Mac, jeweils mit Tests und einer Probe des fertigen Programms. Läuft auf main alles
+# durch, entsteht die Veröffentlichung zur Version in Cargo.toml: als Vollversion oder, wenn die Version einen Zusatz
+# hat (1.1.0-test1), als Testversion. Eine schon vorhandene Vollversion wird nie überschrieben.
+# Der Teil für Windows folgt dem Ablauf von LogBeamLink (© 2026 CT7BFV, GPL v3).
+name: Bauen
+
+on:
+  push:
+    branches: [main, 'bau/**']
+    paths-ignore: ['**.md', 'docs/**', '.github/FUNDING.yml', '.github/workflows/aufraeumen.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      CARGO_HOME: ${{ github.workspace }}\.cargo-home
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-gsm
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-librsvg
+            zstd
+            curl
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            .cargo-home/registry
+            .cargo-home/git
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+
+      - name: Bauen
+        run: |
+          rustc --version; echo "gtk4 $(pkg-config --modversion gtk4)"
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)" >> "$GITHUB_ENV"
+          cargo build --release --locked
+
+      - name: Tests
+        run: cargo test --release --locked
+
+      - name: Programmordner
+        run: bash packaging/windows/juntar.sh dist/SaxLink
+
+      - name: Quellen der fremden Bausteine
+        run: |
+          bash packaging/windows/fontes.sh dist/SaxLink dist/fontes
+          tar -cf "dist/SAXLINK-$VERSION-Windows-Bibliotheken-Quellen.tar" -C dist fontes
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp "/DVersion=$env:VERSION" "/DOrdner=$PWD\dist\SaxLink" "/DZiel=$PWD\dist" packaging\windows\saxlink.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Installieren, öffnen, entfernen
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\SAXLINK-*-Windows-Setup.exe).FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/LOG=installation.log' -Wait -PassThru
+          $exe = "$env:LOCALAPPDATA\Programs\SaxLink\bin\saxlink.exe"
+          if ($p.ExitCode -or -not (Test-Path $exe)) { Get-Content installation.log -Tail 30; throw "nicht installiert (Code $($p.ExitCode))" }
+          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\SaxLink.lnk"
+          if (-not (Test-Path $link)) { throw 'Startmenü-Eintrag fehlt' }
+          packaging/windows/bilder.ps1 -Programm $exe -Ziel bilder
+          packaging/windows/bilder.ps1 -Programm $exe -Ziel bilder -Ansichten erststart
+          Get-Content "$env:LOCALAPPDATA\saxlink\activity.log" -Encoding utf8 | Select-Object -Last 25
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\SaxLink\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          Start-Sleep 3
+          if ($p.ExitCode -or (Test-Path $exe) -or (Test-Path $link)) { throw 'nicht vollständig entfernt' }
+          Get-ChildItem dist\*.exe | ForEach-Object { "{0}  {1:N0} Bytes  SHA-256 {2}" -f $_.Name, $_.Length, (Get-FileHash $_.FullName).Hash }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dateien-windows
+          path: |
+            dist/SAXLINK-*-Windows-Setup.exe
+            dist/SAXLINK-*-Quellen.tar
+          retention-days: 5
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-windows
+          path: |
+            bilder/
+            installation.log
+          retention-days: 5
+          if-no-files-found: warn
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: linux-${{ hashFiles('Cargo.lock') }}
+      - name: Vorbereiten
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libgtk-4-dev libgsm1-dev libasound2-dev xvfb openbox imagemagick flatpak desktop-file-utils appstream xz-utils > /dev/null
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)" >> "$GITHUB_ENV"
+          rustup update stable --no-self-update; rustup default stable
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50 | tail -2
+      - name: Bauen und testen
+        run: |
+          cargo build --release --locked
+          cargo test --release --locked
+          desktop-file-validate packaging/linux/de.da6nel.SaxLink.desktop
+          appstreamcli validate --no-net packaging/linux/de.da6nel.SaxLink.metainfo.xml || true
+      - name: Pakete
+        run: |
+          bash packaging/linux/deb.sh target/release/saxlink "$VERSION" dist
+          bash packaging/linux/flatpak.sh target/release/saxlink "$VERSION" dist
+          dpkg-deb -I dist/*.deb; ls -la dist
+      - name: Installieren, öffnen, entfernen
+        run: |
+          mkdir -p bilder
+          sudo apt-get install -qy ./dist/*.deb fonts-noto-color-emoji > /dev/null
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --user --noninteractive ./dist/*.flatpak
+          Xvfb :9 -screen 0 1920x1040x24 & sleep 1
+          export DISPLAY=:9 GSK_RENDERER=cairo LANG=de_DE.UTF-8
+          openbox & sleep 1
+          probe() { "${@:2}" > "bilder/$1.log" 2>&1 & sleep 9; import -window root "bilder/$1.png"; pgrep -x saxlink > /dev/null || { cat "bilder/$1.log"; exit 1; }; pkill -x saxlink; sleep 1; }
+          for a in x einstellungen:4 einstellungen:6 karte; do probe "deb-${a/:/-}" saxlink "--demo=$a"; done
+          for a in x einstellungen:4; do probe "flatpak-${a/:/-}" dbus-run-session flatpak run --user --env=GSK_RENDERER=cairo de.da6nel.SaxLink "--demo=$a"; done
+          grep -hiE "critical|panick" bilder/*.log | sort | uniq -c || true
+          sudo apt-get remove -qy saxlink > /dev/null; ! command -v saxlink
+      - name: Quelltext von SAXLINK mit allen Rust-Bausteinen
+        run: |
+          D="SAXLINK-$VERSION-Quelltext"; mkdir -p "/tmp/$D"
+          git archive HEAD | tar -x -C "/tmp/$D"
+          mkdir "/tmp/$D/.cargo"; (cd "/tmp/$D" && cargo vendor --locked -q vendor > .cargo/config.toml)
+          tar -C /tmp -cJf "dist/$D.tar.xz" "$D"; ls -la dist
+      - uses: actions/upload-artifact@v7
+        with: { name: dateien-linux, path: dist/SAXLINK-*, retention-days: 5 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: probe-linux, path: bilder/, retention-days: 5, if-no-files-found: warn }
+
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rechner: macos-15, art: Apple-Chip }
+          - { rechner: macos-15-intel, art: Intel }
+    runs-on: ${{ matrix.rechner }}
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ matrix.rechner }}-${{ hashFiles('Cargo.lock') }}
+      - name: Vorbereiten
+        run: |
+          brew update -q || true
+          brew install -q gtk4 libgsm librsvg adwaita-icon-theme pkgconf || brew list --versions gtk4 libgsm librsvg adwaita-icon-theme
+          rustup update stable --no-self-update; rustup default stable
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$(brew --prefix)/lib/pkgconfig:$(brew --prefix)/share/pkgconfig" >> "$GITHUB_ENV"
+      - name: Bauen und testen
+        run: |
+          cargo build --release --locked
+          cargo test --release --locked
+      - name: Programm und Abbild
+        run: |
+          mkdir -p dist abbild
+          python3 packaging/mac/app.py target/release/saxlink "$VERSION" abbild
+          mv abbild/pakete.txt .
+          ln -s /Applications abbild/Applications
+          cp packaging/mac/Bitte-zuerst-lesen.txt abbild/
+          hdiutil create -quiet -volname "SAXLINK $VERSION" -srcfolder abbild -format UDZO -ov "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg"
+          ls -la dist
+      - name: Quellen der fremden Bibliotheken
+        if: matrix.art == 'Apple-Chip'
+        run: |
+          mkdir fontes; cp abbild/SAXLINK.app/Contents/Resources/Lizenzen/bibliotheken.txt fontes/
+          for p in $(cat pakete.txt); do
+            brew fetch -q --build-from-source "$p" > /dev/null
+            cp -L "$(brew --cache --build-from-source "$p")" fontes/
+          done
+          tar -cf "dist/SAXLINK-$VERSION-Mac-Bibliotheken-Quellen.tar" fontes; ls -la fontes dist
+      - name: Aus dem Abbild öffnen, ohne Homebrew
+        run: |
+          hdiutil attach -quiet "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg" -mountpoint /tmp/abbild
+          cp -R /tmp/abbild/SAXLINK.app /Applications/; hdiutil detach -quiet /tmp/abbild
+          B=$(brew --prefix)
+          sudo mv $B/Cellar $B/Cellar.weg
+          bash packaging/mac/bilder.sh /Applications/SAXLINK.app bilder; F=$?
+          sudo mv $B/Cellar.weg $B/Cellar
+          exit $F
+      - uses: actions/upload-artifact@v7
+        with: { name: "dateien-mac-${{ matrix.art }}", path: dist/SAXLINK-*, retention-days: 5 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "probe-mac-${{ matrix.art }}", path: bilder/, retention-days: 5, if-no-files-found: warn }
+
+  # die Bilder der Proben, immer nur die letzten, im Zweig "bau-bilder"
+  bilder:
+    needs: [windows, linux, mac]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'probe-*', path: /tmp/probe }
+      - run: |
+          git checkout -q --orphan bau-bilder; git rm -rfq .
+          cp -r /tmp/probe/* .; git add -f .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Bilder zu $GITHUB_SHA"
+          git push -fq origin bau-bilder
+
+  veroeffentlichen:
+    needs: [windows, linux, mac]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'dateien-*', path: dateien, merge-multiple: true }
+      - run: |
+          V=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1); T="v$V"
+          (cd dateien && sha256sum SAXLINK-* > "SAXLINK-$V-Pruefsummen-SHA256.txt" && cat ./*.txt)
+          case "$V" in
+            *-*) gh release delete "$T" --cleanup-tag --yes 2>/dev/null || true
+                 gh release create "$T" --prerelease --target "$GITHUB_SHA" --title "SAXLINK $V (Test)" --notes "Testversion, noch nicht für alle gedacht." dateien/* ;;
+            *)   if gh release view "$T" > /dev/null 2>&1; then echo "$T gibt es schon"; exit 0; fi
+                 sed "s/@VERSION@/$V/g" docs/veroeffentlichung.md > /tmp/text.md
+                 gh release create "$T" --latest --target "$GITHUB_SHA" --title "SAXLINK $V" --notes-file /tmp/text.md dateien/* ;;
+          esac

@@ -184,9 +184,9 @@ impl Registo {
     }
 }
 
-/// The installation's file, for the whole computer (none on Windows, whose installer runs as the user).
+/// The installation's file, for the whole computer (only on Linux; elsewhere the installation runs as the user).
 pub fn ficheiro_sistema() -> Option<PathBuf> {
-    (!cfg!(windows)).then(|| PathBuf::from("/var/lib/saxlink/teste-rede"))
+    cfg!(target_os = "linux").then(|| PathBuf::from("/var/lib/saxlink/teste-rede"))
 }
 
 /// The user's file (the test done by the program, or by an installation without root).

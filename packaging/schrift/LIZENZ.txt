@@ -1,0 +1,8 @@
+DA6NEL Mono, © 2026 Daniel Gappel, DA6NEL
+
+Die Schrift ist ein eigenes Werk und steht nicht unter der GPL. Du darfst sie unverändert und kostenlos zusammen mit
+SAXLINK und davon abgeleiteten Programmen weitergeben. Jede andere Nutzung, das Verändern und die einzelne Weitergabe
+brauchen die Erlaubnis von Daniel Gappel, DA6NEL. SAXLINK läuft auch ohne sie, dann mit der Schrift des Systems.
+
+The font is a separate work and not under the GPL. You may pass it on unchanged and free of charge together with SAXLINK
+and programs derived from it. Any other use needs the permission of Daniel Gappel, DA6NEL.
