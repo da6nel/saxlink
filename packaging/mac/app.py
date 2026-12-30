@@ -56,7 +56,7 @@ while offen:
         if z not in dateien:
             echt = paket(q); shutil.copy(echt, z); dateien[z] = echt; offen.append((z, echt))
         aendern += ["-change", n, f"@executable_path/../Frameworks/{name}"]
-    if f.startswith(f"{I}/Frameworks/"): aendern += ["-id", f"@executable_path/../Frameworks/{os.path.basename(f)}"]
+    if f != exe: aendern += ["-id", f"@executable_path/../{os.path.relpath(f, I)}"]
     for r in set(rpaths(f)): aendern += ["-delete_rpath", r]
     if aendern: lauf("install_name_tool", *aendern, f)
 for f in dateien:
