@@ -141,6 +141,11 @@ button.frei:checked { background-color: #1d1d1f; color: #ffffff; }
 .menue button.aktiv { background-color: #d5e8ee; color: #084f66; font-weight: 600; }
 .menue .zahl { font-size: 12px; font-weight: 400; color: #6e6e73; }
 .menue button.aktiv .zahl { color: #084f66; }
+.menue button.rundknopf { background-color: #dedee5; color: #1d1d1f; border-radius: 11px; min-width: 22px; min-height: 22px; padding: 0; font-size: 15px; font-weight: 500; }
+.menue button.rundknopf:hover { background-color: #d0d0d8; }
+window.frage { background-color: #ffffff; border-radius: 16px; }
+.frage-ruf { font-size: 34px; font-weight: 300; }
+.warnung { font-size: 13px; color: #93350f; }
 .auswahl-titel { font-size: 17px; font-weight: 600; letter-spacing: 0.2px; }
 .land { padding: 8px 12px; border-radius: 10px; }
 list.laender row { border-radius: 10px; }

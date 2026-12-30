@@ -1,6 +1,6 @@
 [package]
 name = "saxlink"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "SaxLink, ein Programm für das EchoLink®-Netz"
 license = "GPL-3.0-or-later"

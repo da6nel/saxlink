@@ -111,7 +111,8 @@ struct App {
     fenster: gtk::ApplicationWindow,
     punkt: gtk::Box,
     rufzeichen: gtk::Label,
-    b_menue: gtk::Button,
+    /// Der schmale Streifen mit dem Plus, wenn das Menü ausgeblendet ist.
+    menue_zu: gtk::Box,
     b_leiste: gtk::Button,
     menue: menue::Menue,
     stapel: gtk::Stack,
@@ -377,19 +378,97 @@ impl App {
         if demo { demo::liga_a(s, st) } else { s.connect(st) }
     }
 
-    fn verbinde_ziel(&self, ziel: &str) {
+    fn station(&self, ziel: &str) -> Option<Station> {
         let st = {
             let z = self.z.borrow();
-            let Some(s) = z.sitzung.as_ref() else { return };
+            let s = z.sitzung.as_ref()?;
             match ziel.trim().parse::<u32>() {
                 Ok(id) => s.stations.iter().find(|x| x.id == id).cloned(),
                 Err(_) => s.find(ziel.trim()).cloned(),
             }
         };
-        match st {
-            Some(st) => self.verbinde(&st),
-            None => self.hinweise(&format!("{} ist gerade nicht online.", ziel.trim())),
+        if st.is_none() {
+            self.hinweise(&format!("{} ist gerade nicht online.", ziel.trim()));
         }
+        st
+    }
+
+    /// Fragt nach, bevor eine Station aus der Liste gerufen wird.
+    fn frage_verbinden(self: &Rc<Self>, st: &Station) {
+        let bisher = {
+            let z = self.z.borrow();
+            match z.sitzung.as_ref().map(|s| &s.state) {
+                None => return,
+                Some(State::Connected { callsign, .. }) if callsign.eq_ignore_ascii_case(&st.callsign) => return,
+                Some(State::Connected { callsign, .. }) => Some(callsign.clone()),
+                _ => None,
+            }
+        };
+        let w = gtk::Window::builder().title("Verbinden").transient_for(&self.fenster).modal(true).resizable(false).default_width(420).build();
+        w.add_css_class("frage");
+        // ohne Titelleiste: die Frage steht für sich
+        let leer = waagrecht(0);
+        leer.set_visible(false);
+        w.set_titlebar(Some(&leer));
+        let k = senkrecht(4);
+        rand(&k, 24, 26, 22);
+        k.append(&label("VERBINDUNG HERSTELLEN?", &["ueberschrift"]));
+        k.append(&label(&st.callsign, &["mono", "frage-ruf"]));
+        let (ort, belegt) = belegung(&st.description);
+        for t in [ort, format!("Node {}", st.id)] {
+            let l = label(&t, &["leise"]);
+            l.set_wrap(true);
+            l.set_max_width_chars(44);
+            k.append(&l);
+        }
+        let mut warnung = Vec::new();
+        if st.busy {
+            warnung.push("Die Station ist gerade besetzt.".to_string());
+        } else if let Some(b) = belegt {
+            k.append(&label(&format!("Belegt: {b}"), &["leise"]));
+        }
+        if let Some(b) = bisher {
+            warnung.push(format!("Deine Verbindung mit {b} wird dabei beendet."));
+        }
+        if !warnung.is_empty() {
+            let l = label(&warnung.join(" "), &["warnung"]);
+            l.set_wrap(true);
+            l.set_max_width_chars(44);
+            l.set_margin_top(8);
+            k.append(&l);
+        }
+        let u = waagrecht(10);
+        u.set_margin_top(18);
+        u.set_homogeneous(true);
+        let nein = gtk::Button::with_label("ABBRECHEN");
+        let ja = gtk::Button::with_label("VERBINDEN");
+        ja.add_css_class("an");
+        for b in [&nein, &ja] {
+            b.add_css_class("hoch");
+            u.append(b);
+        }
+        k.append(&u);
+        w.set_child(Some(&k));
+        w.set_default_widget(Some(&ja));
+        let w2 = w.clone();
+        nein.connect_clicked(move |_| w2.close());
+        let (a, w2, st) = (self.clone(), w.clone(), st.clone());
+        ja.connect_clicked(move |_| {
+            w2.close();
+            a.verbinde(&st);
+        });
+        let esc = gtk::EventControllerKey::new();
+        let w2 = w.downgrade();
+        esc.connect_key_pressed(move |_, t, _, _| {
+            if t == gdk::Key::Escape && let Some(w) = w2.upgrade() {
+                w.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        w.add_controller(esc);
+        w.present();
+        ja.grab_focus();
     }
 
     fn trenne(&self) {
@@ -753,13 +832,12 @@ impl App {
             self.b_leiste.set_label(t);
         }
         klasse(&self.b_leiste, "gedrueckt", self.leiste.is_visible());
-        klasse(&self.b_menue, "gedrueckt", self.menue.raiz.is_visible());
     }
 
     fn menue_umschalten(&self) {
         let zeigen = !self.menue.raiz.is_visible();
         self.menue.raiz.set_visible(zeigen);
-        self.leisten_knoepfe();
+        self.menue_zu.set_visible(!zeigen);
         self.merke(|c| c.menue.ausgeblendet = !zeigen);
     }
 
@@ -1511,10 +1589,6 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         b_einst.set_focus_on_click(false);
         b_einst.set_tooltip_text(Some("Einstellungen"));
         b_einst.connect_clicked(ruf!(|a, _| a.einstellungen(0, false)));
-        let b_menue = knopf("REGIONEN");
-        b_menue.set_tooltip_text(Some("Menü mit Regionen ein- oder ausblenden"));
-        b_menue.connect_clicked(ruf!(|a, _| a.menue_umschalten()));
-        links.append(&b_menue);
         let b_leiste = knopf("SEITENLEISTE");
         b_leiste.set_tooltip_text(Some("QSO-ASSIST, KLANG, NACHRICHTEN und DETAILS ein- oder ausblenden"));
         b_leiste.connect_clicked(ruf!(|a, _| {
@@ -1528,9 +1602,17 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
 
         let raiz = waagrecht(0);
         // ── Ganz links: das Menü
-        let menue = menue::neu(ruf!(|a, x: Auswahl| a.waehle(x)));
+        let menue = menue::neu(ruf!(|a, x: Auswahl| a.waehle(x)), ruf!(|a| a.menue_umschalten()));
         menue.raiz.set_width_request(if schmal { 200 } else { 224 });
         raiz.append(&menue.raiz);
+        let menue_zu = senkrecht(0);
+        menue_zu.add_css_class("menue");
+        menue_zu.set_visible(false);
+        let b = menue::rund("+", "Menü einblenden");
+        rand(&b, 14, 8, 0);
+        b.connect_clicked(ruf!(|a, _| a.menue_umschalten()));
+        menue_zu.append(&b);
+        raiz.append(&menue_zu);
 
         // ── Daneben: Stationen, Karte, Logbuch oder Runden
         let stapel = gtk::Stack::new();
@@ -1597,7 +1679,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         lv.set_single_click_activate(true);
         lv.connect_activate(ruf!(|a, lv, i| {
             if let Some(st) = lv.model().and_then(|m| m.item(i)).and_then(|o| objekt::<Station>(&o)) {
-                a.verbinde(&st);
+                a.frage_verbinden(&st);
             }
         }));
         let leer = label("Keine Station gefunden.", &["leise"]);
@@ -1688,7 +1770,9 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
                     a.assist.suche(&c.ruf);
                     a.zeige_leiste(Some(0));
                 } else {
-                    a.verbinde_ziel(&c.ruf);
+                    if let Some(st) = a.station(&c.ruf) {
+                        a.frage_verbinden(&st);
+                    }
                 }
             }
         }));
@@ -1696,7 +1780,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         lp.append(&label("Zeiten in UTC. Doppelklick: QSO im QSO-ASSIST öffnen oder wieder verbinden. Rechtsklick: QSO löschen.", &["hinweis"]));
         stapel.add_named(&lp, Some(BEREICHE[2]));
 
-        let runden = agenda::pagina(&fenster, Vec::new(), ruf!(|a, z: &str| a.verbinde_ziel(z)), ruf!(|a, v: Vec<config::Entrada>| a.merke(|c| c.agenda = v.clone())));
+        let runden = agenda::pagina(&fenster, Vec::new(), ruf!(|a, z: &str| if let Some(st) = a.station(z) { a.verbinde(&st) }), ruf!(|a, v: Vec<config::Entrada>| a.merke(|c| c.agenda = v.clone())));
         rand(&runden.raiz, 20, 20, 16);
         stapel.add_named(&runden.raiz, Some(BEREICHE[3]));
         raiz.append(&stapel);
@@ -1945,7 +2029,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         });
 
         App {
-            schmal, fenster, punkt, rufzeichen, b_menue, b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
+            schmal, fenster, punkt, rufzeichen, menue_zu, b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
             titel, untertitel, b_land, suche, b_frei, listen, laender, liste, sieb, gesiebt, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
             taste_hinweis, k_rasten, k_aufnahme, k_trennen, t_aufnahme, t_trennen, hinweis, roger, karte, log_liste, log_leer, runden,
             assist, dabei, chat, chat_rolle, chat_feld, spektrum, werte,
@@ -1988,6 +2072,7 @@ impl App {
     /// Menü, Leiste und Assistent nach den Einstellungen; am Anfang zeigt die Liste das eigene Land.
     fn richte_ein(self: &Rc<Self>, cfg: &Config) {
         self.menue.raiz.set_visible(!cfg.menue.ausgeblendet);
+        self.menue_zu.set_visible(cfg.menue.ausgeblendet);
         {
             let mut z = self.z.borrow_mut();
             let o = paises::codigo(&cfg.callsign).map_or(Ort::Europa, |l| Ort::Land(l.to_string()));

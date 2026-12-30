@@ -149,6 +149,11 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
             app.assist.suche("OE1DEMO");
         } else if ansicht == "ohnemenue" {
             app.menue_umschalten();
+        } else if ansicht == "frage" || ansicht == "frage2" {
+            let st = app.z.borrow().sitzung.as_ref().and_then(|s| s.find(if ansicht == "frage" { "DL2DEMO" } else { "DB0TEST-R" }).cloned());
+            if let Some(st) = st {
+                app.frage_verbinden(&st);
+            }
         } else if ansicht == "zu" {
             app.zeige_leiste(None);
         } else if let Some(i) = LEISTE.iter().position(|x| *x == name) {

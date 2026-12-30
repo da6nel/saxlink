@@ -14,8 +14,8 @@ Melde dich nicht gleichzeitig mit einem anderen EchoLink-Programm unter demselbe
 ## Bedienung
 
 - Links wählst du die **REGION**: dein Land, Europa, alle Länder oder weltweit, jeweils nach Relais, Links und Nutzern.
-  REGIONEN blendet das Menü aus, SEITENLEISTE die rechte Leiste.
-- Ein Klick auf eine Station verbindet dich. Rechtsklick: Favorit und Alarm.
+  Das Minus neben REGION blendet das Menü aus, SEITENLEISTE die rechte Leiste.
+- Ein Klick auf eine Station fragt nach und verbindet dich dann. Rechtsklick: Favorit und Alarm.
 - **SPRECHEN** gedrückt halten oder die Leertaste. **EINRASTEN**: einmal drücken startet, noch einmal beendet. Nach drei
   Minuten endet jede Sendung von selbst.
 - **KLANG**: Equalizer mit zehn Bändern, Boost und Echo, getrennt für Mikrofon und Empfang. Doppelklick setzt auf null.

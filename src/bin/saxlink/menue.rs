@@ -147,6 +147,7 @@ pub struct Menue {
     pub raiz: gtk::ScrolledWindow,
     kasten: gtk::Box,
     waehle: Rc<dyn Fn(Auswahl)>,
+    schliesse: Rc<dyn Fn()>,
 }
 
 pub struct Stand<'a> {
@@ -162,13 +163,24 @@ pub struct Stand<'a> {
     pub runden: usize,
 }
 
-pub fn neu(waehle: impl Fn(Auswahl) + 'static) -> Menue {
+/// Der kleine runde Knopf, mit dem das Menü auf- und zugeht.
+pub fn rund(zeichen: &str, hinweis: &str) -> gtk::Button {
+    let b = gtk::Button::with_label(zeichen);
+    b.add_css_class("rundknopf");
+    b.set_focus_on_click(false);
+    b.set_valign(gtk::Align::Center);
+    b.set_halign(gtk::Align::Center);
+    b.set_tooltip_text(Some(hinweis));
+    b
+}
+
+pub fn neu(waehle: impl Fn(Auswahl) + 'static, schliesse: impl Fn() + 'static) -> Menue {
     let kasten = senkrecht(14);
     crate::stil::rand(&kasten, 14, 10, 14);
     let raiz = gtk::ScrolledWindow::builder().child(&kasten).hscrollbar_policy(gtk::PolicyType::Never).build();
     raiz.add_css_class("menue");
     raiz.set_hexpand(false);
-    Menue { raiz, kasten, waehle: Rc::new(waehle) }
+    Menue { raiz, kasten, waehle: Rc::new(waehle), schliesse: Rc::new(schliesse) }
 }
 
 impl Menue {
@@ -182,6 +194,24 @@ impl Menue {
         }
         orte.extend(s.laender.iter().filter(|l| *l != s.heimat).map(|l| Ort::Land(l.clone())));
         let g = self.gruppe("REGION");
+        // rechts neben der Überschrift: Menü ausblenden
+        if let Some(t) = g.first_child() {
+            g.remove(&t);
+            t.set_hexpand(true);
+            t.set_margin_bottom(0);
+            let k = waagrecht(6);
+            k.set_margin_bottom(3);
+            let b = rund("−", "Menü ausblenden");
+            b.set_margin_end(4);
+            let s = self.schliesse.clone();
+            b.connect_clicked(move |_| {
+                let s = s.clone();
+                gtk::glib::idle_add_local_once(move || s());
+            });
+            k.append(&t);
+            k.append(&b);
+            g.prepend(&k);
+        }
         for o in &orte {
             let n = s.zahlen.von(o);
             let offen = s.offen == Some(o);
