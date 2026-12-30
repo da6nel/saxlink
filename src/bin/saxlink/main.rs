@@ -119,7 +119,11 @@ struct App {
     /// Kleiner Bildschirm: engere Spalten.
     schmal: bool,
     fenster: gtk::ApplicationWindow,
-    punkt: gtk::Box,
+    /// Der Status: Punkt, Text, FREI oder BESETZT und der Knopf.
+    netz: gtk::Box,
+    netz_text: gtk::Label,
+    frei: Wahl,
+    b_netz: gtk::Button,
     rufzeichen: gtk::Label,
     /// Der schmale Streifen mit dem Plus, wenn das Menü ausgeblendet ist.
     menue_zu: gtk::Box,
@@ -240,19 +244,43 @@ fn tausender(n: usize) -> String {
     aus
 }
 
-/// "Konferenz [3/50]" wird zu ("Konferenz", Some("3 von 50")).
-fn belegung(beschreibung: &str) -> (String, Option<String>) {
+/// So viele Stationen sind dort gerade verbunden, bei Konferenzen auch, wie viele Platz haben.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Belegung {
+    da: u32,
+    platz: Option<u32>,
+}
+
+impl Belegung {
+    fn text(self) -> String {
+        match (self.da, self.platz) {
+            (n, Some(p)) => format!("{n} von {p} Stationen verbunden"),
+            (1, None) => "1 Station verbunden".into(),
+            (n, None) => format!("{n} Stationen verbunden"),
+        }
+    }
+}
+
+/// "Konferenz [3/50]" wird zu ("Konferenz", 3 von 50), "Freiberg   (2)" zu ("Freiberg", 2). Die Zahl schreiben
+/// EchoLink und SvxLink selbst ans Ende der Beschreibung; ohne sie ist nichts bekannt, oder niemand verbunden.
+fn belegung(beschreibung: &str) -> (String, Option<Belegung>) {
+    let zahl = |t: &str| Some(t.trim()).filter(|t| (1..=4).contains(&t.len()) && t.chars().all(|c| c.is_ascii_digit())).and_then(|t| t.parse::<u32>().ok());
+    let gut = |b: Belegung| Some(b).filter(|b| b.da > 0);
     if let Some(i) = beschreibung.rfind('[')
         && let Some(j) = beschreibung[i..].find(']')
         && let Some((a, b)) = beschreibung[i + 1..i + j].split_once('/')
+        && let (Some(da), Some(platz)) = (zahl(a), zahl(b))
     {
-        let zahl = |t: &str| !t.trim().is_empty() && t.trim().chars().all(|c| c.is_ascii_digit());
-        if zahl(a) && zahl(b) {
-            let rest = format!("{} {}", beschreibung[..i].trim_end(), beschreibung[i + j + 1..].trim_start());
-            return (rest.trim().to_string(), Some(format!("{} von {}", a.trim(), b.trim())));
-        }
+        let rest = format!("{} {}", beschreibung[..i].trim_end(), beschreibung[i + j + 1..].trim_start());
+        return (rest.trim().to_string(), gut(Belegung { da, platz: Some(platz) }));
     }
-    (beschreibung.trim().to_string(), None)
+    let t = beschreibung.trim();
+    if let Some((vorn, n)) = t.strip_suffix(')').and_then(|t| t.rsplit_once('('))
+        && let Some(da) = zahl(n)
+    {
+        return (vorn.trim().to_string(), gut(Belegung { da, platz: None }));
+    }
+    (t.to_string(), None)
 }
 
 fn sperre(liste: &[String]) -> Option<Recusa> {
@@ -338,6 +366,63 @@ fn dialog(fenster: &gtk::ApplicationWindow, titel: &str, inhalt: &str) {
     w.set_default_widget(Some(&ok));
     w.present();
     ok.grab_focus();
+}
+
+/// Eine kurze Rückfrage; `ja` läuft nur nach dem rechten Knopf.
+fn rueckfrage(fenster: &gtk::ApplicationWindow, frage: &str, gross: &str, inhalt: &str, knopf: &str, ja: impl Fn() + 'static) {
+    let w = gtk::Window::builder().title("SAXLINK").transient_for(fenster).modal(true).resizable(false).default_width(420).build();
+    w.add_css_class("frage");
+    let leer = waagrecht(0);
+    leer.set_visible(false);
+    w.set_titlebar(Some(&leer));
+    let k = senkrecht(4);
+    rand(&k, 24, 26, 22);
+    k.append(&label(frage, &["ueberschrift"]));
+    k.append(&label(gross, &["mono", "frage-ruf"]));
+    let l = label(inhalt, &["warnung"]);
+    l.set_wrap(true);
+    l.set_max_width_chars(44);
+    k.append(&l);
+    let u = waagrecht(10);
+    u.set_margin_top(18);
+    u.set_homogeneous(true);
+    let nein = gtk::Button::with_label("ABBRECHEN");
+    let b = gtk::Button::with_label(knopf);
+    b.add_css_class("an");
+    for x in [&nein, &b] {
+        x.add_css_class("hoch");
+        u.append(x);
+    }
+    k.append(&u);
+    w.set_child(Some(&k));
+    w.set_default_widget(Some(&b));
+    let zu = |w: &gtk::Window| {
+        let w = w.downgrade();
+        move || {
+            if let Some(w) = w.upgrade() {
+                w.close();
+            }
+        }
+    };
+    let z = zu(&w);
+    nein.connect_clicked(move |_| z());
+    let z = zu(&w);
+    b.connect_clicked(move |_| {
+        z();
+        ja();
+    });
+    let esc = gtk::EventControllerKey::new();
+    let z = zu(&w);
+    esc.connect_key_pressed(move |_, t, _, _| {
+        if t == gdk::Key::Escape {
+            z();
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    w.add_controller(esc);
+    w.present();
+    b.grab_focus();
 }
 
 fn sichere_klang(z: &Zustand) {
@@ -520,7 +605,86 @@ impl App {
         }
     }
 
+    /// Getrennt von EchoLink lässt sich keine Station rufen.
+    fn ist_getrennt(&self) -> bool {
+        let g = self.z.borrow().sitzung.as_ref().is_some_and(|s| s.getrennt());
+        if g {
+            self.hinweise("Du bist von EchoLink getrennt. Mit VERBINDEN oben links gehst du wieder online.");
+        }
+        g
+    }
+
+    /// Der Knopf im Status oben: trennen, verbinden oder nach einer Störung noch einmal versuchen.
+    fn netz_knopf(self: &Rc<Self>) {
+        let (dabei, trennen) = {
+            let z = self.z.borrow();
+            let Some(s) = z.sitzung.as_ref() else { return };
+            let dabei = match &s.state {
+                State::Connected { callsign, .. } => Some(callsign.clone()),
+                State::Connecting { label, .. } => Some(label.split(' ').next().unwrap_or("").to_string()),
+                State::Idle => None,
+            };
+            (dabei, !s.getrennt() && s.dir_state != DirState::Error)
+        };
+        if !trennen {
+            if let Some(s) = self.z.borrow_mut().sitzung.as_mut() {
+                s.verbinde_netz();
+            }
+            return;
+        }
+        let Some(ruf) = dabei else { return self.trenne_netz() };
+        let a = Rc::downgrade(self);
+        rueckfrage(&self.fenster, "VON ECHOLINK TRENNEN?", &ruf, "Deine Verbindung mit dieser Station wird dabei beendet.", "TRENNEN", move || {
+            if let Some(a) = a.upgrade() {
+                a.trenne_netz();
+            }
+        });
+    }
+
+    fn trenne_netz(&self) {
+        let mut z = self.z.borrow_mut();
+        let z = &mut *z;
+        // ein laufender CQ-Ruf endet mit
+        z.cq = None;
+        (z.gehalten, z.sende_um) = (false, None);
+        if let Some(s) = z.sitzung.as_mut() {
+            s.trenne_netz();
+        }
+    }
+
+    /// Der Status oben neben dem Rufzeichen.
+    fn zeige_netz(&self, s: &Session) {
+        let (art, t, knopf) = if s.getrennt() {
+            ("aus", "NICHT VERBUNDEN", "VERBINDEN")
+        } else {
+            match s.dir_state {
+                DirState::Online | DirState::Busy => ("an", "ECHOLINK VERBUNDEN", "TRENNEN"),
+                DirState::Error => ("fehler", "KEINE VERBINDUNG ZU ECHOLINK", "ERNEUT VERSUCHEN"),
+                DirState::LoggingOff | DirState::Off => ("laeuft", "ABMELDUNG LÄUFT", "TRENNEN"),
+                DirState::LoggingIn => ("laeuft", "VERBINDE MIT ECHOLINK", "ABBRECHEN"),
+            }
+        };
+        self.netz.set_visible(true);
+        for a in ["an", "aus", "laeuft", "fehler"] {
+            klasse(&self.netz, a, a == art);
+        }
+        text(&self.netz_text, t);
+        if self.b_netz.label().as_deref() != Some(knopf) {
+            self.b_netz.set_label(knopf);
+        }
+        self.b_netz.set_sensitive(s.dir_state != DirState::LoggingOff);
+        // im QSO gilt man immer als besetzt, danach wieder die eigene Wahl
+        let im_qso = s.connected();
+        self.frei.kasten.set_visible(art == "an");
+        self.frei.kasten.set_sensitive(!im_qso);
+        self.frei.kasten.set_tooltip_text(Some(if im_qso { "Während einer Verbindung giltst du automatisch als besetzt" } else { "So sehen dich andere in der Stationsliste. Besetzt wirst du nicht angerufen." }));
+        self.frei.zeige(Some((im_qso || s.besetzt()) as usize));
+    }
+
     fn verbinde(&self, st: &Station) {
+        if self.ist_getrennt() {
+            return;
+        }
         let mut z = self.z.borrow_mut();
         let demo = z.demo;
         let Some(s) = z.sitzung.as_mut() else { return };
@@ -637,6 +801,9 @@ impl App {
 
     /// Fragt nach, bevor eine Station aus der Liste gerufen wird.
     fn frage_verbinden(self: &Rc<Self>, st: &Station) {
+        if self.ist_getrennt() {
+            return;
+        }
         let bisher = {
             let z = self.z.borrow();
             match z.sitzung.as_ref().map(|s| &s.state) {
@@ -663,11 +830,17 @@ impl App {
             l.set_max_width_chars(44);
             k.append(&l);
         }
+        if let Some(b) = belegt {
+            let z = waagrecht(6);
+            z.add_css_class("zahl-verbunden");
+            z.set_margin_top(4);
+            z.append(&menue::symbol_gross(menue::S_KONFERENZ, 16));
+            z.append(&label(&b.text().replace(" verbunden", if b.da == 1 && b.platz.is_none() { " ist gerade verbunden" } else { " sind gerade verbunden" }), &[]));
+            k.append(&z);
+        }
         let mut warnung = Vec::new();
         if st.busy {
             warnung.push("Die Station ist gerade besetzt.".to_string());
-        } else if let Some(b) = belegt {
-            k.append(&label(&format!("Belegt: {b}"), &["leise"]));
         }
         if let Some(b) = bisher {
             warnung.push(format!("Deine Verbindung mit {b} wird dabei beendet."));
@@ -762,10 +935,12 @@ impl App {
             app.merke(|c| c.cq = wahl.clone());
             let mut z = app.z.borrow_mut();
             let z = &mut *z;
-            let Some(s) = z.sitzung.as_ref() else { return };
-            if s.state != State::Idle || z.cq.is_some() {
+            let Some(s) = z.sitzung.as_mut() else { return };
+            if s.state != State::Idle || z.cq.is_some() || s.getrennt() {
                 return;
             }
+            // wer CQ ruft, will angerufen werden
+            s.setze_besetzt(false);
             z.cq = Some(if z.demo {
                 chamada_cq::Chamada::demonstracao()
             } else {
@@ -1425,8 +1600,7 @@ impl App {
         };
         // Kopfzeile
         text(&self.rufzeichen, &s.cfg.callsign);
-        klasse(&self.punkt, "an", matches!(s.dir_state, DirState::Online | DirState::Busy));
-        klasse(&self.punkt, "fehler", matches!(s.dir_state, DirState::Error));
+        self.zeige_netz(s);
         let anmeldung = match s.dir_state {
             DirState::LoggingIn => "Anmeldung läuft …",
             DirState::Online | DirState::Busy => "Angemeldet",
@@ -1447,11 +1621,11 @@ impl App {
         let sendezeit = s.tx_since.map(|t| t.elapsed()).unwrap_or_default();
         let (lage, zeile, gross, ort) = match &s.state {
             State::Idle => {
-                let hinweis = if matches!(s.dir_state, DirState::Error) { "Prüfe Rufzeichen, Passwort und Internetverbindung." } else if s.stations.is_empty() { "Die Stationsliste kommt gleich." } else { "Wähle eine Station aus der Liste." };
+                let hinweis = if s.getrennt() { "Mit VERBINDEN oben links gehst du wieder online." } else if matches!(s.dir_state, DirState::Error) { "Prüfe Rufzeichen, Passwort und Internetverbindung." } else if s.stations.is_empty() { "Die Stationsliste kommt gleich." } else if s.besetzt() { "Du giltst als besetzt und wirst nicht angerufen. Selbst rufen kannst du weiterhin." } else { "Wähle eine Station aus der Liste." };
                 let pruefung = s.cfg.registrierung && s.dir_ok;
                 let hinweis = if pruefung { "EchoLink prüft dein Rufzeichen. SaxLink meldet sich, sobald du freigeschaltet bist." } else { hinweis };
                 let laeuft = !s.dir_ok && matches!(s.dir_state, DirState::LoggingIn);
-                (Lage::Getrennt, if pruefung { "Angemeldet, noch nicht freigeschaltet".into() } else if s.dir_ok { "Nicht verbunden".to_string() } else if laeuft { "Verbindung zum EchoLink-Netz".into() } else { anmeldung.to_string() }, if pruefung { "IN PRÜFUNG" } else if s.dir_ok { "BEREIT" } else if laeuft { "ANMELDUNG" } else { "OFFLINE" }.to_string(), hinweis.to_string())
+                (Lage::Getrennt, if pruefung { "Angemeldet, noch nicht freigeschaltet".into() } else if s.getrennt() { "Von EchoLink getrennt".into() } else if s.dir_ok { "Keine Station verbunden".to_string() } else if laeuft { "Verbindung zum EchoLink-Netz".into() } else { anmeldung.to_string() }, if pruefung { "IN PRÜFUNG" } else if s.dir_ok { "BEREIT" } else if laeuft { "ANMELDUNG" } else { "OFFLINE" }.to_string(), hinweis.to_string())
             }
             State::Connecting { label, .. } => {
                 let ruf = label.split(' ').next().unwrap_or("").to_string();
@@ -1460,7 +1634,10 @@ impl App {
             }
             State::Connected { callsign, name, .. } => {
                 let ort = match s.find(callsign) {
-                    Some(x) => format!("{}, Node {}", belegung(&x.description).0, x.id),
+                    Some(x) => {
+                        let (ort, belegt) = belegung(&x.description);
+                        format!("{ort}, Node {}{}", x.id, belegt.map(|b| format!(", {}", b.text())).unwrap_or_default())
+                    }
                     None => name.clone(),
                 };
                 let seit = z.qso.as_ref().map(|q| historico::duracao(q.seit.elapsed().as_secs())).unwrap_or_default();
@@ -1621,11 +1798,19 @@ fn station_fabrik(app: Weak<App>) -> gtk::SignalListItemFactory {
         ort.set_ellipsize(pango::EllipsizeMode::End);
         t.append(&ruf);
         t.append(&ort);
+        let zahl = waagrecht(4);
+        zahl.add_css_class("zahl-verbunden");
+        zahl.set_valign(gtk::Align::Center);
+        zahl.append(&menue::symbol_gross(menue::S_KONFERENZ, 15));
+        zahl.append(&label("", &[]));
         let lage = label("", &["lage"]);
+        lage.set_xalign(1.0);
+        lage.set_width_request(44);
         let stern = gtk::Button::with_label("☆");
         stern.set_valign(gtk::Align::Center);
         stern.set_focusable(false);
         k.append(&t);
+        k.append(&zahl);
         k.append(&lage);
         k.append(&stern);
         i.set_child(Some(&k));
@@ -1684,8 +1869,14 @@ fn station_fabrik(app: Weak<App>) -> gtk::SignalListItemFactory {
         let t = k.first_child().unwrap();
         t.first_child().and_downcast::<gtk::Label>().unwrap().set_text(&st.callsign);
         t.last_child().and_downcast::<gtk::Label>().unwrap().set_text(&ort);
-        let lage = t.next_sibling().and_downcast::<gtk::Label>().unwrap();
-        let l = if hier { "verbunden".into() } else if let Some(b) = belegt { b } else if st.busy { "besetzt".into() } else { "frei".to_string() };
+        let zahl = t.next_sibling().unwrap();
+        zahl.set_visible(belegt.is_some());
+        if let Some(b) = belegt {
+            zahl.last_child().and_downcast::<gtk::Label>().unwrap().set_text(&b.da.to_string());
+            zahl.set_tooltip_text(Some(&b.text()));
+        }
+        let lage = zahl.next_sibling().and_downcast::<gtk::Label>().unwrap();
+        let l = if hier { "verbunden".to_string() } else if st.busy { "besetzt".into() } else { "frei".to_string() };
         lage.set_text(&if alarm { format!("Alarm · {l}") } else { l });
         klasse(&lage, "besetzt", st.busy && !hier);
         let stern = k.last_child().and_downcast::<gtk::Button>().unwrap();
@@ -1838,17 +2029,42 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         b_neu.set_visible(false);
         b_neu.connect_clicked(ruf!(|a, _| a.lade_version()));
         links.append(&b_neu);
-        let ich = waagrecht(7);
+        let rufzeichen = label("", &["mono", "leise"]);
+        links.append(&rufzeichen);
+        let netz = waagrecht(9);
+        netz.add_css_class("netz");
+        netz.set_valign(gtk::Align::Center);
+        netz.set_visible(false);
         let punkt = waagrecht(0);
         punkt.add_css_class("punkt");
         punkt.set_valign(gtk::Align::Center);
-        let rufzeichen = label("", &["mono", "leise"]);
-        ich.append(&punkt);
-        ich.append(&rufzeichen);
-        links.append(&ich);
+        let netz_text = label("", &["netz-text"]);
+        let frei = Wahl::neu("frei-wahl", &["FREI", "BESETZT"], Some(0), ruf!(|a, i| {
+            if let Some(s) = a.z.borrow_mut().sitzung.as_mut() {
+                s.setze_besetzt(i == 1);
+            }
+        }));
+        frei.kasten.set_valign(gtk::Align::Center);
+        // nur so breit wie nötig
+        frei.kasten.set_hexpand(false);
+        let mut k = frei.kasten.first_child();
+        while let Some(x) = k {
+            x.set_hexpand(false);
+            k = x.next_sibling();
+        }
+        let b_netz = gtk::Button::with_label("TRENNEN");
+        b_netz.set_valign(gtk::Align::Center);
+        b_netz.set_focus_on_click(false);
+        b_netz.connect_clicked(ruf!(|a, _| a.netz_knopf()));
+        netz.append(&punkt);
+        netz.append(&netz_text);
+        netz.append(&frei.kasten);
+        netz.append(&b_netz);
+        links.append(&netz);
         if demo {
-            let l = label("BEISPIELSTATIONEN, KEINE ECHTE VERBINDUNG", &["beispiel"]);
+            let l = label("BEISPIELSTATIONEN", &["beispiel"]);
             l.set_valign(gtk::Align::Center);
+            l.set_tooltip_text(Some("Zum Ausprobieren, keine echte Verbindung"));
             links.append(&l);
         }
         kopf.pack_start(&links);
@@ -2349,7 +2565,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         });
 
         App {
-            schmal, fenster, punkt, rufzeichen, menue_zu, b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
+            schmal, fenster, netz, netz_text, frei, b_netz, rufzeichen, menue_zu, b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
             titel, untertitel, b_land, suche, b_frei, listen, laender, liste, sieb, gesiebt, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
             taste_hinweis, k_rasten, k_aufnahme, k_trennen, t_aufnahme, t_trennen, hinweis, roger, karte, log_liste, log_leer, runden,
             assist, dabei, chat, chat_rolle, chat_feld, spektrum, werte, laut, laut_text, laut_symbol, b_laut, b_neu, dunkel,
@@ -2480,7 +2696,12 @@ mod tests {
 
     #[test]
     fn belegung_und_zahlen() {
-        assert_eq!(belegung("Sachsenrunde [12/50]"), ("Sachsenrunde".into(), Some("12 von 50".into())));
+        assert_eq!(belegung("Sachsenrunde [12/50]"), ("Sachsenrunde".into(), Some(Belegung { da: 12, platz: Some(50) })));
+        assert_eq!(belegung("[Svx] Freiberg          (3)"), ("[Svx] Freiberg".into(), Some(Belegung { da: 3, platz: None })));
+        assert_eq!(belegung("Leer [0/50]"), ("Leer".into(), None));
+        assert_eq!(belegung("Leipzig (DMR)"), ("Leipzig (DMR)".into(), None));
+        assert_eq!(belegung("(1) Klub Dresden"), ("(1) Klub Dresden".into(), None));
+        assert_eq!(Belegung { da: 1, platz: None }.text(), "1 Station verbunden");
         assert_eq!(belegung("Freiberg [JO60]"), ("Freiberg [JO60]".into(), None));
         assert_eq!((tausender(6623), tausender(12), tausender(1_234_567)), ("6.623".into(), "12".into(), "1.234.567".into()));
     }

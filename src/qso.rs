@@ -56,6 +56,8 @@ pub enum Cmd {
     Disconnect,
     Chat(String),
     Ptt(bool),
+    /// SAXLINK: ob wir bei EchoLink angemeldet sind und ob wir Anrufe annehmen.
+    Presence { online: bool, free: bool },
     Quit,
 }
 
@@ -199,6 +201,10 @@ pub fn spawn(
 
 struct Engine {
     me: Station,
+    /// SAXLINK: frei für Anrufe; besetzt oder getrennt werden sie abgelehnt.
+    available: bool,
+    /// Getrennt schweigt das Programm auch gegenüber dem Verzeichnis.
+    online: bool,
     transport: Transport,
     events: Sender<Event>,
     shared: Arc<Shared>,
@@ -281,6 +287,8 @@ impl Engine {
         let ping = rtp::ping(&me.callsign);
         Engine {
             me,
+            available: true,
+            online: true,
             transport,
             events,
             shared,
@@ -464,6 +472,7 @@ impl Engine {
                 }
             }
             Cmd::Ptt(on) => self.ptt(on),
+            Cmd::Presence { online, free } => (self.online, self.available) = (online, online && free),
             Cmd::Quit => {}
         }
     }
@@ -635,7 +644,7 @@ impl Engine {
                 self.send_ctrl(ip, &rtp::bye());
                 self.emit(Event::Log(Msg::Denied { callsign: callsign.clone() }));
             }
-            State::Idle if self.me.accept_incoming => {
+            State::Idle if self.me.accept_incoming && self.available => {
                 self.emit(Event::Log(Msg::Incoming { callsign: callsign.clone(), ip: ip.to_string() }));
                 self.emit(Event::Incoming(callsign.clone()));
                 self.connected(ip, callsign, rest);
@@ -782,7 +791,7 @@ impl Engine {
             self.emit(Event::Log(Msg::TxLimit));
             self.ptt(false);
         }
-        if self.direct() && now >= self.next_ping {
+        if self.online && self.direct() && now >= self.next_ping {
             self.send_ping(now);
         }
         match self.state.clone() {
@@ -979,6 +988,23 @@ mod tests {
         e.command(Cmd::Connect { ip, label: "NODE-R".into() }); // a new call: a new notice
         e.timers();
         assert_eq!(all_received(&server), [notice], "notice for the new call");
+    }
+
+    /// SAXLINK: Besetzt oder getrennt wird ein Anruf abgelehnt, frei wieder angenommen.
+    #[test]
+    fn besetzt_lehnt_anrufe_ab() {
+        let (mut e, _ev, node, ip) = engine_and_node(77);
+        e.me.accept_incoming = true;
+        let anruf = rtp::sdes("PEER1", "Peter", 0);
+        for (online, free) in [(true, false), (false, true)] {
+            e.command(Cmd::Presence { online, free });
+            e.ctrl(ip, &anruf);
+            assert_eq!(e.state, State::Idle);
+            assert_eq!(received(&node), Some("BYE"));
+        }
+        e.command(Cmd::Presence { online: true, free: true });
+        e.ctrl(ip, &anruf);
+        assert!(matches!(&e.state, State::Connected { callsign, .. } if callsign == "PEER1"));
     }
 
     #[test]

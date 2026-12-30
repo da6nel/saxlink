@@ -33,6 +33,9 @@ Melde dich nicht gleichzeitig mit einem anderen EchoLink-Programm unter demselbe
   Einstellungen, QSO-Assistent; volle Daten mit QRZ-Abo ab der Stufe XML). QSO LOGGEN speichert das QSO und überträgt es
   auf Wunsch ins QRZ-Logbuch.
 - **ROGERPIEP**: eigene CW-Zeichen unter Einstellungen.
+- Oben neben deinem Rufzeichen steht, ob du mit EchoLink verbunden bist. TRENNEN meldet dich ab, SAXLINK läuft weiter, VERBINDEN meldet dich wieder an.
+- Mit BESETZT bleibst du online, wirst aber nicht angerufen. Beim nächsten Start beginnt SAXLINK wieder mit FREI.
+- Die Zahl neben dem Personen-Symbol sagt, wie viele Stationen dort gerade verbunden sind. Nicht jede Station teilt sie mit.
 - Im QSO-ASSIST zeigt die Karte STANDORT nach dem Locator, wo die Gegenstation ist. Minus und Plus blenden sie aus und ein.
 - Der Regler in der Mitte stellt die Lautstärke ein, ein Klick auf den Lautsprecher schaltet stumm.
 - Beim Drücken von SPRECHEN hörst nur du einen kurzen Ton (Einstellungen, Ton).

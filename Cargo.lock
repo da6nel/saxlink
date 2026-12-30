@@ -1474,7 +1474,7 @@ dependencies = [
 
 [[package]]
 name = "saxlink"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "base64ct",

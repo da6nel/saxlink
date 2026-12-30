@@ -44,6 +44,8 @@ enum DirCmd {
     Status(Status),
     /// A new station list; `quiet`: not asked by the user (see Session::refresh_quietly).
     Refresh { quiet: bool },
+    /// SAXLINK: gleich noch einmal anmelden, nach einer Störung.
+    Again,
     Quit,
 }
 
@@ -138,6 +140,27 @@ fn directory_loop(mut dir: impl Directory, cmd_rx: Receiver<DirCmd>, ev_tx: Send
     let mut want_list = true;
     let mut list_at: Option<Instant> = None;
     loop {
+        // SAXLINK: vom Benutzer getrennt. Abmelden und dann Ruhe, bis er sich wieder verbindet oder das Programm endet.
+        if status == Status::Off {
+            if let Err(e) = dir.login(Status::Off) {
+                crate::log!("logging off failed: {e:#}");
+            }
+            let _ = ev_tx.send(DirEvent::LoggedIn(Status::Off, dir.route()));
+            loop {
+                match cmd_rx.recv() {
+                    Ok(DirCmd::Status(s)) if s != Status::Off => {
+                        status = s;
+                        want_list = true;
+                        break;
+                    }
+                    Ok(DirCmd::Quit) | Err(_) => {
+                        let _ = ev_tx.send(DirEvent::Done);
+                        return;
+                    }
+                    Ok(_) => {}
+                }
+            }
+        }
         let mut wait = t.relogin;
         let logged_in = match dir.login(status) {
             Ok(()) => {
@@ -173,6 +196,10 @@ fn directory_loop(mut dir: impl Directory, cmd_rx: Receiver<DirCmd>, ev_tx: Send
                         status = s;
                         break;
                     }
+                }
+                Ok(DirCmd::Again) => {
+                    want_list = true;
+                    break;
                 }
                 Ok(DirCmd::Refresh { quiet: false }) => {
                     // asked by the user: the list now, and the login again if it failed
@@ -286,6 +313,10 @@ pub struct Session {
     dir_cmds: Sender<DirCmd>,
     dir_events: Receiver<DirEvent>,
     demo: bool,
+    /// SAXLINK: vom Benutzer von EchoLink getrennt.
+    getrennt: bool,
+    /// SAXLINK: Der Benutzer gilt als besetzt und wird nicht angerufen.
+    besetzt: bool,
 
     /// Sorted by callsign.
     pub stations: Vec<Station>,
@@ -377,6 +408,8 @@ impl Session {
             dir_cmds,
             dir_events,
             demo: false,
+            getrennt: false,
+            besetzt: false,
             stations: Vec::new(),
             dir_state: DirState::LoggingIn,
             route,
@@ -414,6 +447,8 @@ impl Session {
             dir_cmds,
             dir_events,
             demo: true,
+            getrennt: false,
+            besetzt: false,
             stations,
             dir_state: DirState::Online,
             route: Route::Proxy("elp-12.example.org:8100".into(), Some(38)),
@@ -456,8 +491,11 @@ impl Session {
         let mut list_changed = false;
         while let Ok(e) = self.dir_events.try_recv() {
             match e {
+                // eine Antwort, die der Benutzer inzwischen überholt hat
+                DirEvent::LoggedIn(s, _) if self.getrennt != (s == Status::Off) => {}
+                DirEvent::Error(_) if self.getrennt => {}
                 DirEvent::LoggedIn(s, route) => {
-                    self.dir_ok = true;
+                    self.dir_ok = s != Status::Off;
                     self.dir_state = match s {
                         Status::Online => DirState::Online,
                         Status::Busy => DirState::Busy,
@@ -485,13 +523,12 @@ impl Session {
         while let Ok(e) = self.events.try_recv() {
             match e {
                 Event::State(s) => {
-                    let connected = matches!(s, State::Connected { .. });
-                    if !connected {
+                    if !matches!(s, State::Connected { .. }) {
                         self.remote_info.clear();
                         self.remote_conf.clear();
                     }
-                    let _ = self.dir_cmds.send(DirCmd::Status(if connected { Status::Busy } else { Status::Online }));
                     self.state = s;
+                    self.report();
                 }
                 Event::Info(t) => self.remote_info = t,
                 // rc9: a conference's list goes to "At the station", not to the chat; only the text after the
@@ -515,6 +552,61 @@ impl Session {
             return Update::Finished;
         }
         if list_changed { Update::StationsChanged } else { Update::Nothing }
+    }
+
+    /// What the directory should know of us now.
+    fn status(&self) -> Status {
+        if self.getrennt {
+            Status::Off
+        } else if self.besetzt || self.connected() {
+            Status::Busy
+        } else {
+            Status::Online
+        }
+    }
+
+    fn report(&self) {
+        let _ = self.dir_cmds.send(DirCmd::Status(self.status()));
+        let _ = self.cmds.send(Cmd::Presence { online: !self.getrennt, free: !self.besetzt });
+    }
+
+    pub fn getrennt(&self) -> bool {
+        self.getrennt
+    }
+
+    pub fn besetzt(&self) -> bool {
+        self.besetzt
+    }
+
+    /// SAXLINK: frei oder besetzt für andere. Besetzt heißt auch: Anrufe werden abgelehnt.
+    pub fn setze_besetzt(&mut self, ja: bool) {
+        if self.besetzt != ja {
+            self.besetzt = ja;
+            self.report();
+        }
+    }
+
+    /// SAXLINK: von EchoLink abmelden, das Programm läuft weiter. Eine Verbindung wird dabei beendet.
+    pub fn trenne_netz(&mut self) {
+        if self.state != State::Idle {
+            self.disconnect();
+        }
+        self.getrennt = true;
+        self.dir_ok = false;
+        self.dir_state = DirState::Off;
+        self.report();
+    }
+
+    /// SAXLINK: wieder anmelden, auch nach einer Störung.
+    pub fn verbinde_netz(&mut self) {
+        self.dir_state = if self.demo { DirState::Online } else { DirState::LoggingIn };
+        self.dir_ok = self.demo;
+        self.tell_list = true;
+        if std::mem::take(&mut self.getrennt) {
+            self.report();
+        } else {
+            let _ = self.dir_cmds.send(DirCmd::Again);
+        }
     }
 
     /// Indices into `stations` matching a filter and search text
@@ -869,6 +961,49 @@ mod tests {
         h.join().unwrap();
         assert_eq!(seen(), ["login Off"]);
         assert!(ev.try_iter().any(|e| matches!(e, DirEvent::Done)));
+    }
+
+    /// SAXLINK: Getrennt ist Ruhe, ohne die Anmeldung alle fünf Minuten; danach kommen Anmeldung und Liste wieder.
+    #[test]
+    fn getrennt_ruht_die_anmeldung() {
+        let t = Times { relogin: ms(300), retry: ms(100), tick: ms(10), quiet_list_min: ms(10) };
+        let (cmd, ev, asked, h) = worker(t);
+        let seen = || std::mem::take(&mut *asked.lock().unwrap());
+        std::thread::sleep(ms(100));
+        assert_eq!(seen(), ["login Online", "list"]);
+        cmd.send(DirCmd::Status(Status::Off)).unwrap();
+        cmd.send(DirCmd::Status(Status::Off)).unwrap();
+        cmd.send(DirCmd::Refresh { quiet: false }).unwrap();
+        std::thread::sleep(ms(800));
+        assert_eq!(seen(), ["login Off"]);
+        assert!(ev.try_iter().any(|e| matches!(e, DirEvent::LoggedIn(Status::Off, _))));
+        cmd.send(DirCmd::Status(Status::Busy)).unwrap();
+        std::thread::sleep(ms(100));
+        assert_eq!(seen(), ["login Busy", "list"]);
+        cmd.send(DirCmd::Again).unwrap();
+        std::thread::sleep(ms(100));
+        assert_eq!(seen(), ["login Busy", "list"]);
+        cmd.send(DirCmd::Status(Status::Off)).unwrap();
+        cmd.send(DirCmd::Quit).unwrap();
+        h.join().unwrap();
+        assert_eq!(seen(), ["login Off"], "beim Beenden nicht noch einmal");
+        assert!(ev.try_iter().any(|e| matches!(e, DirEvent::Done)));
+    }
+
+    #[test]
+    fn frei_besetzt_und_getrennt() {
+        let mut s = Session::demo(Config::blank(), Vec::new());
+        assert_eq!(s.status(), Status::Online);
+        s.setze_besetzt(true);
+        assert_eq!(s.status(), Status::Busy);
+        s.trenne_netz();
+        assert!(s.status() == Status::Off && !s.dir_ok);
+        s.verbinde_netz();
+        // die Wahl bleibt, und eine Verbindung zählt immer als besetzt
+        assert_eq!(s.status(), Status::Busy);
+        s.setze_besetzt(false);
+        s.state = State::Connected { ip: std::net::Ipv4Addr::LOCALHOST, callsign: "X".into(), name: String::new() };
+        assert_eq!(s.status(), Status::Busy);
     }
 
     #[test]

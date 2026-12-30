@@ -22,6 +22,27 @@ button.neu:hover { background-color: #096883; }
 .dunkel { background-color: rgba(20,22,28,0.42); }
 headerbar { transition: filter 160ms; }
 .abgedunkelt headerbar { filter: brightness(0.61); }
+.netz { border: 1px solid #dedee5; border-radius: 15px; background-color: #ececf0; padding: 3px 3px 3px 12px; min-height: 22px; }
+.netz-text { font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: #55555b; }
+.netz button { margin: 0; background-color: #ffffff; border-radius: 11px; font-size: 10.5px; font-weight: 600; min-height: 20px; padding: 1px 11px; }
+.netz button:hover { background-color: #f3f3f6; }
+.netz.an { background-color: #e3f0f4; border-color: #c9e0e7; }
+.netz.an .netz-text { color: #084f66; }
+.netz.an .punkt { background-color: #0b7a9c; }
+.netz.aus > button { background-color: #0b7a9c; color: #ffffff; }
+.netz.aus > button:hover { background-color: #096a88; }
+.netz.fehler { background-color: #fbe6dc; border-color: #f3cfbe; }
+.netz.fehler .netz-text, .netz.fehler > button { color: #93350f; }
+.netz.fehler .punkt { background-color: #c9481a; }
+@keyframes such { 0% { opacity: 1; } 50% { opacity: 0.25; } 100% { opacity: 1; } }
+.netz.laeuft .punkt { background-color: #0b7a9c; animation: such 1.4s ease-in-out infinite; }
+.frei-wahl { background-color: #cfe2e8; border-radius: 11px; padding: 2px; }
+.netz .frei-wahl button { background-color: transparent; border-radius: 9px; min-height: 16px; padding: 1px 10px; color: #3f6977; }
+.netz .frei-wahl button:hover { background-color: #bfd7de; }
+.netz .frei-wahl button:checked { background-color: #ffffff; color: #084f66; }
+.netz .frei-wahl button:last-child:checked { color: #a8420f; }
+.zahl-verbunden, .zahl-verbunden label { color: #0b6f8f; font-size: 12px; }
+.station.verbunden .zahl-verbunden, .station.verbunden .zahl-verbunden label { color: #ffffff; }
 .karte.flach { padding: 0; }
 .segmente.eng-karte button { font-size: 10.5px; min-height: 16px; padding: 4px 9px; }
 button.rundknopf { background-color: #e6e6eb; color: #1d1d1f; border-radius: 11px; min-width: 22px; min-height: 22px; padding: 0; font-size: 15px; font-weight: 500; }

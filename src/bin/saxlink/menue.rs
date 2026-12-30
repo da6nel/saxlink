@@ -117,6 +117,8 @@ const S_KALENDER: &str = "M3 4.200h12v11H3zM3 7.500h12M6 2.700v2.600M12 2.700v2.
 
 pub const S_LAUT: &str = "M2.8 7H5.3L9 4V14L5.3 11H2.8ZM11.4 6.8A3.1 3.1 0 0 1 11.4 11.2M13.3 4.9A5.8 5.8 0 0 1 13.3 13.1";
 pub const S_STUMM: &str = "M2.8 7H5.3L9 4V14L5.3 11H2.8ZM11.8 7.2L15.4 10.8M15.4 7.2L11.8 10.8";
+/// Zwei Personen: so viele sind verbunden.
+pub const S_KONFERENZ: &str = "M6.8 8.4A2.6 2.6 0 1 0 6.8 3.2A2.6 2.6 0 0 0 6.8 8.4ZM1.8 14.6C2.2 11.9 4.1 10.4 6.8 10.4S11.4 11.9 11.8 14.6M11.6 3.4A2.5 2.5 0 0 1 11.6 8.2M13.4 10.7C15 11.2 16 12.6 16.2 14.6";
 pub const S_PERSON: &str = S_NUTZER;
 
 fn symbol(pfad: &'static str) -> gtk::DrawingArea {

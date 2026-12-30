@@ -19,10 +19,10 @@ use std::time::{Duration, Instant};
 
 const STATIONEN: &[(&str, &str, u32, bool)] = &[
     ("*ECHOTEST*", "Audiotest", 9999, false),
-    ("DB0DEMO-R", "Relais Freiberg", 200006, false),
-    ("DB0TEST-R", "Relais Chemnitz", 200007, true),
+    ("DB0DEMO-R", "Relais Freiberg (3)", 200006, false),
+    ("DB0TEST-R", "Relais Chemnitz (8)", 200007, true),
     ("*SACHSEN-DEMO*", "Konferenz [12/50]", 200100, false),
-    ("DL1DEMO-L", "Link Dresden", 200015, false),
+    ("DL1DEMO-L", "Link Dresden (1)", 200015, false),
     ("DL2DEMO", "Brand-Erbisdorf", 200021, false),
     ("OE1DEMO-R", "Relais Wien", 200033, false),
     ("HB9DEMO", "Zürich", 200041, true),
@@ -149,6 +149,19 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
         }
         if let Some(r) = [("ort1", "DL5DEMO"), ("ort2", "OE1DEMO"), ("ort3", "JA1DEMO"), ("neu", "DL5DEMO")].into_iter().find(|(a, _)| *a == ansicht).map(|x| x.1) {
             app.assist.suche(r);
+        }
+        if let Some(s) = app.z.borrow_mut().sitzung.as_mut() {
+            match ansicht.as_str() {
+                "besetzt" => {
+                    s.disconnect();
+                    s.setze_besetzt(true);
+                }
+                "getrennt" => s.trenne_netz(),
+                _ => {}
+            }
+        }
+        if ansicht == "trennen" {
+            app.netz_knopf();
         }
         if ansicht == "neu" {
             app.zeige_version(echolink::aktuell::Neu { version: "1.0.0".into(), adresse: "https://github.com/".into() });
