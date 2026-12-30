@@ -198,9 +198,10 @@ jobs:
             brew install -q libgsm
             curl -fsSL --retry 3 -o /tmp/micromamba https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-osx-64; chmod +x /tmp/micromamba
             export MAMBA_ROOT_PREFIX=$HOME/mamba
-            /tmp/micromamba create -y -q -p "$HOME/mamba/envs/gtk" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config
+            /tmp/micromamba create -y -q -p "$HOME/mamba/envs/gtk" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config zlib expat freetype fontconfig libpng libffi pcre2 pixman harfbuzz
             /tmp/micromamba list -p "$HOME/mamba/envs/gtk"
             P=$HOME/mamba/envs/gtk
+            PKG_CONFIG_PATH=$P/lib/pkgconfig:$P/share/pkgconfig $P/bin/pkg-config --print-errors --exists gtk4 pangocairo gdk-pixbuf-2.0
             { echo "GTK_CONDA=$P"; echo "MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX"; echo "PKG_CONFIG=$P/bin/pkg-config"; echo "DYLD_FALLBACK_LIBRARY_PATH=$P/lib"; } >> "$GITHUB_ENV"
           else
             brew install -q gtk4 libgsm librsvg adwaita-icon-theme pkgconf
