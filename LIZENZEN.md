@@ -32,8 +32,8 @@ dessen Autor nicht unterstützt.
 Zu jeder Veröffentlichung liegen bei den [Dateien](https://github.com/da6nel/saxlink/releases):
 
 - `SAXLINK-…-Quelltext.tar.xz`: SAXLINK mit allen eingebauten Rust-Bausteinen
-- `SAXLINK-…-Windows-Bibliotheken-Quellen.tar` und `SAXLINK-…-Mac-Bibliotheken-Quellen.tar`: die mitgelieferten fremden
-  Bibliotheken
+- `SAXLINK-…-Bibliotheken-Quellen.tar`, je eine für Windows, Mac mit Apple-Chip und Mac mit Intel: die mitgelieferten
+  fremden Bibliotheken
 
 ## Mitgelieferte Bausteine
 

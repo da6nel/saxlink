@@ -188,11 +188,22 @@ jobs:
       - name: Vorbereiten
         run: |
           brew update -q || true
-          brew install -q gtk4 libgsm librsvg adwaita-icon-theme pkgconf || brew list --versions gtk4 libgsm librsvg adwaita-icon-theme
+          if [ "${{ matrix.art }}" = Intel ]; then
+            brew install -q libgsm
+            curl -fsSL --retry 3 -o /tmp/micromamba https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-osx-64; chmod +x /tmp/micromamba
+            export MAMBA_ROOT_PREFIX=$HOME/mamba
+            /tmp/micromamba create -y -q -p "$HOME/mamba/envs/gtk" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config
+            /tmp/micromamba list -p "$HOME/mamba/envs/gtk"
+            P=$HOME/mamba/envs/gtk
+            { echo "CONDA=$P"; echo "MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX"; echo "PKG_CONFIG=$P/bin/pkg-config"; echo "DYLD_FALLBACK_LIBRARY_PATH=$P/lib"; } >> "$GITHUB_ENV"
+          else
+            brew install -q gtk4 libgsm librsvg adwaita-icon-theme pkgconf
+            P=$(brew --prefix)
+          fi
+          echo "LIBRARY_PATH=$P/lib:$(brew --prefix)/lib" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$P/lib/pkgconfig:$P/share/pkgconfig" >> "$GITHUB_ENV"
           rustup update stable --no-self-update; rustup default stable
           echo "VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)" >> "$GITHUB_ENV"
-          echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
-          echo "PKG_CONFIG_PATH=$(brew --prefix)/lib/pkgconfig:$(brew --prefix)/share/pkgconfig" >> "$GITHUB_ENV"
       - name: Bauen und testen
         run: |
           cargo build --release --locked
@@ -202,27 +213,32 @@ jobs:
       - name: Programm und Abbild
         run: |
           mkdir -p dist abbild
-          python3 packaging/mac/app.py target/release/saxlink "$VERSION" abbild
-          mv abbild/pakete.txt .
+          python3 packaging/mac/app.py target/release/saxlink "$VERSION" abbild ${{ matrix.art }}
+          mkdir fontes; mv abbild/pakete.txt .; for x in rezepte adressen.txt; do [ ! -e abbild/$x ] || mv abbild/$x fontes/; done
           ln -s /Applications abbild/Applications
           cp packaging/mac/Bitte-zuerst-lesen.txt abbild/
           hdiutil create -quiet -volname "SAXLINK $VERSION" -srcfolder abbild -format UDZO -ov "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg"
           ls -la dist
       - name: Quellen der fremden Bibliotheken
-        if: matrix.art == 'Apple-Chip'
         run: |
-          mkdir fontes; cp abbild/SAXLINK.app/Contents/Resources/Lizenzen/bibliotheken.txt fontes/
+          cp abbild/SAXLINK.app/Contents/Resources/Lizenzen/bibliotheken.txt fontes/
           for p in $(cat pakete.txt); do
             brew fetch -q --build-from-source "$p" > /dev/null
             cp -L "$(brew --cache --build-from-source "$p")" fontes/
           done
-          tar -cf "dist/SAXLINK-$VERSION-Mac-Bibliotheken-Quellen.tar" fontes; ls -la fontes dist
+          if [ -e fontes/adressen.txt ]; then
+            while read -r n u; do
+              [ "$u" != OHNE ] || { echo "ohne Quelladresse: $n"; continue; }
+              curl -fsSL --retry 3 -o "fontes/$n--${u##*/}" "$u" < /dev/null || { echo "nicht ladbar: $n $u"; exit 1; }
+            done < fontes/adressen.txt
+          fi
+          tar -cf "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}-Bibliotheken-Quellen.tar" fontes; ls -la fontes dist
       - name: Aus dem Abbild öffnen, ohne Homebrew
         run: |
           hdiutil attach -quiet "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg" -mountpoint /tmp/abbild
           cp -R /tmp/abbild/SAXLINK.app /Applications/; hdiutil detach -quiet /tmp/abbild
           B=$(brew --prefix)
-          sudo mv $B/Cellar $B/Cellar.weg
+          sudo mv $B/Cellar $B/Cellar.weg; [ -z "$CONDA" ] || mv "$CONDA" "$CONDA.weg"; unset DYLD_FALLBACK_LIBRARY_PATH
           bash packaging/mac/bilder.sh /Applications/SAXLINK.app bilder; F=$?
           sudo mv $B/Cellar.weg $B/Cellar
           exit $F
