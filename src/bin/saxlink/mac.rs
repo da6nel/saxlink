@@ -13,6 +13,10 @@ pub fn vorbereiten() {
     let setze = |n: &str, w: &Path| unsafe { std::env::set_var(n, w) };
     setze("XDG_DATA_DIRS", &daten);
     setze("GSETTINGS_SCHEMA_DIR", &daten.join("glib-2.0/schemas"));
+    // Zeichnen ohne Grafikkarte: überall gleich, auch dort, wo OpenGL am Mac nichts mehr zeigt
+    if std::env::var_os("GSK_RENDERER").is_none() {
+        unsafe { std::env::set_var("GSK_RENDERER", "cairo") };
+    }
     // Die Liste der Bildlader braucht feste Pfade, das Programm kann aber überall liegen
     let lader = inhalt.join("Resources/loaders");
     let (Ok(vorlage), Some(ablage)) = (std::fs::read_to_string(lader.join("loaders.cache")), dirs::cache_dir()) else { return };

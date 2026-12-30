@@ -1,14 +1,20 @@
-# SAXLINK bauen: Windows, Linux und Mac, jeweils mit Tests und einer Probe des fertigen Programms. Läuft auf main alles
-# durch, entsteht die Veröffentlichung zur Version in Cargo.toml: als Vollversion oder, wenn die Version einen Zusatz
-# hat (1.1.0-test1), als Testversion. Eine schon vorhandene Vollversion wird nie überschrieben.
+# SAXLINK bauen: Windows, Linux und Mac, jeweils mit Tests und einer Probe des fertigen Programms.
+# Veröffentlicht wird nur auf Knopfdruck: Actions, "SAXLINK veröffentlichen", Run workflow. Dann entsteht aus main die
+# Veröffentlichung zur Version in Cargo.toml: als Vollversion oder, wenn die Version einen Zusatz hat (1.1.0-test1), als
+# Testversion. Eine schon vorhandene Vollversion wird nie überschrieben. Ein Push baut und prüft nur.
 # Der Teil für Windows folgt dem Ablauf von LogBeamLink (© 2026 CT7BFV, GPL v3).
-name: Bauen
+name: SAXLINK veröffentlichen
 
 on:
   push:
     branches: [main, 'bau/**']
     paths-ignore: ['**.md', 'docs/**', '.github/FUNDING.yml', '.github/workflows/aufraeumen.yml']
   workflow_dispatch:
+    inputs:
+      aufraeumen:
+        description: Danach alle Testversionen löschen
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -48,7 +54,7 @@ jobs:
             target
           key: windows-${{ hashFiles('Cargo.lock') }}
 
-      - name: Bauen
+      - name: SAXLINK veröffentlichen
         run: |
           rustc --version; echo "gtk4 $(pkg-config --modversion gtk4)"
           echo "VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)" >> "$GITHUB_ENV"
@@ -265,7 +271,7 @@ jobs:
 
   veroeffentlichen:
     needs: [windows, linux, mac]
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -283,3 +289,14 @@ jobs:
                  sed "s/@VERSION@/$V/g" docs/veroeffentlichung.md > /tmp/text.md
                  gh release create "$T" --latest --target "$GITHUB_SHA" --title "SAXLINK $V" --notes-file /tmp/text.md dateien/* ;;
           esac
+      - name: Testversionen löschen
+        if: inputs.aufraeumen
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          gh api --paginate "repos/$GH_REPO/releases" --jq '.[]|select(.prerelease)|.tag_name' | while read -r t; do
+            [ "$t" != "v$V" ] || continue
+            echo "lösche $t"; gh release delete "$t" --cleanup-tag --yes < /dev/null
+          done
+          gh release list
