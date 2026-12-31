@@ -179,6 +179,7 @@ jobs:
           # Rechner mit Apple-Chip hat GitHub oft nicht frei. Deshalb entsteht auch diese Fassung auf einem Intel-Mac.
           # Dort lässt sie sich nicht starten: Vor einer Veröffentlichung muss sie jemand mit Apple-Chip ausprobieren.
           - { rechner: macos-15-intel, art: Apple-Chip, conda: osx-arm64, ziel: aarch64-apple-darwin }
+          - { rechner: macos-26-intel, art: Apple-Chip, conda: osx-arm64, ziel: aarch64-apple-darwin }
           - { rechner: macos-15-intel, art: Intel, conda: osx-64, ziel: x86_64-apple-darwin }
     runs-on: ${{ matrix.rechner }}
     timeout-minutes: 90
@@ -280,9 +281,9 @@ jobs:
           tar -cf "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}-Bibliotheken-Quellen.tar" fontes; ls -la fontes dist
       - uses: actions/upload-artifact@v7
         if: matrix.art == 'Apple-Chip'
-        with: { name: SAXLINK-Test-Apple-Chip, path: dist/*.dmg, retention-days: 30 }
+        with: { name: SAXLINK-Test-Apple-Chip, path: dist/*.dmg, retention-days: 30, overwrite: true }
       - uses: actions/upload-artifact@v7
-        with: { name: "dateien-mac-${{ matrix.art }}", path: dist/SAXLINK-*, retention-days: 14 }
+        with: { name: "dateien-mac-${{ matrix.art }}", path: dist/SAXLINK-*, retention-days: 14, overwrite: true }
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "probe-mac-${{ matrix.art }}", path: bilder/, retention-days: 5, if-no-files-found: warn }
