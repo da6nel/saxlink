@@ -200,8 +200,9 @@ jobs:
           curl -fsSL --retry 3 -o /tmp/micromamba https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-${{ matrix.conda }}; chmod +x /tmp/micromamba
           export MAMBA_ROOT_PREFIX=$HOME/mamba
           P=$HOME/mamba/envs/gtk
-          /tmp/micromamba create -y -q -p "$P" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config zlib expat freetype fontconfig libpng libffi pcre2 pixman harfbuzz
+          /tmp/micromamba create -y -q -p "$P" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config zlib expat freetype fontconfig libpng libffi pcre2 pixman harfbuzz libintl-devel
           /tmp/micromamba list -p "$P"
+          [ -e "$P/lib/libintl.dylib" ] || ln -s "$(basename "$(ls "$P"/lib/libintl.*.dylib | head -1)")" "$P/lib/libintl.dylib"
           export PKG_CONFIG_PATH=$P/lib/pkgconfig:$P/share/pkgconfig
           $P/bin/pkg-config --print-errors --exists gtk4 pangocairo gdk-pixbuf-2.0
           # libgsm aus dem Quelltext, fest eingebaut
