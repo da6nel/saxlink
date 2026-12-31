@@ -176,8 +176,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { rechner: macos-26, art: Apple-Chip, conda: osx-arm64 }
-          - { rechner: macos-15-intel, art: Intel, conda: osx-64 }
+          # Rechner mit Apple-Chip hat GitHub oft nicht frei. Deshalb entsteht auch diese Fassung auf einem Intel-Mac.
+          # Dort lässt sie sich nicht starten: Vor einer Veröffentlichung muss sie jemand mit Apple-Chip ausprobieren.
+          - { rechner: macos-15-intel, art: Apple-Chip, conda: osx-arm64, ziel: aarch64-apple-darwin }
+          - { rechner: macos-15-intel, art: Intel, conda: osx-64, ziel: x86_64-apple-darwin }
     runs-on: ${{ matrix.rechner }}
     timeout-minutes: 90
     env:
@@ -192,44 +194,63 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: ${{ matrix.rechner }}-12-${{ hashFiles('Cargo.lock') }}
+          key: ${{ matrix.ziel }}-12-${{ hashFiles('Cargo.lock') }}
       - name: Vorbereiten
         run: |
           brew update -q || true
           # GTK aus conda-forge: läuft auch auf älteren macOS-Versionen als dem Rechner, der hier baut
-          curl -fsSL --retry 3 -o /tmp/micromamba https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-${{ matrix.conda }}; chmod +x /tmp/micromamba
+          curl -fsSL --retry 3 -o /tmp/micromamba https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-osx-64; chmod +x /tmp/micromamba
           export MAMBA_ROOT_PREFIX=$HOME/mamba
           P=$HOME/mamba/envs/gtk
-          /tmp/micromamba create -y -q -p "$P" -c conda-forge gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config zlib expat freetype fontconfig libpng libffi pcre2 pixman harfbuzz libintl-devel
+          TEILE="gtk4 librsvg adwaita-icon-theme hicolor-icon-theme pkg-config zlib expat freetype fontconfig libpng libffi pcre2 pixman harfbuzz libintl-devel"
+          /tmp/micromamba create -y -q --platform ${{ matrix.conda }} -p "$P" -c conda-forge $TEILE
           /tmp/micromamba list -p "$P"
+          # die Werkzeuge müssen auf diesem Rechner laufen, auch wenn GTK für einen anderen ist
+          W=$P
+          if [ "${{ matrix.art }}" = Apple-Chip ]; then W=$HOME/mamba/envs/werkzeug; /tmp/micromamba create -y -q -p "$W" -c conda-forge $TEILE; fi
           [ -e "$P/lib/libintl.dylib" ] || ln -s "$(basename "$(ls "$P"/lib/libintl.*.dylib | head -1)")" "$P/lib/libintl.dylib"
-          export PKG_CONFIG_PATH=$P/lib/pkgconfig:$P/share/pkgconfig
-          $P/bin/pkg-config --print-errors --exists gtk4 pangocairo gdk-pixbuf-2.0
+          export PKG_CONFIG_PATH=$P/lib/pkgconfig:$P/share/pkgconfig PKG_CONFIG_LIBDIR=$P/lib/pkgconfig
+          $W/bin/pkg-config --print-errors --exists gtk4 pangocairo gdk-pixbuf-2.0
+          $W/bin/pkg-config --libs-only-L gtk4
           # libgsm aus dem Quelltext, fest eingebaut
           brew fetch -q --build-from-source libgsm > /dev/null
           mkdir "$HOME/gsm" "$HOME/gsm/lib"; tar -xf "$(brew --cache --build-from-source libgsm)" -C "$HOME/gsm" --strip-components 1
-          cc -O2 -DSASR -DWAV49 -DNeedFunctionPrototypes=1 -Wno-everything -I"$HOME/gsm/inc" -c $(ls "$HOME"/gsm/src/*.c | grep -vE '/(toast[^/]*|.*_dump|gsm_print|gsm_explode|gsm_implode)\.c$')
+          cc -O2 -target ${{ matrix.ziel }}12.0 -DSASR -DWAV49 -DNeedFunctionPrototypes=1 -Wno-everything -I"$HOME/gsm/inc" -c $(ls "$HOME"/gsm/src/*.c | grep -vE '/(toast[^/]*|.*_dump|gsm_print|gsm_explode|gsm_implode)\.c$')
           mkdir -p "$HOME/gsmlib"; ar rcs "$HOME/gsmlib/libgsm.a" ./*.o; rm ./*.o
-          { echo "GTK_CONDA=$P"; echo "GSM_QUELLE=$HOME/gsm"; echo "MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX"; echo "PKG_CONFIG=$P/bin/pkg-config"; echo "DYLD_FALLBACK_LIBRARY_PATH=$P/lib"
-            echo "LIBRARY_PATH=$P/lib:$HOME/gsmlib"; echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH"; } >> "$GITHUB_ENV"
+          Z=$(echo "${{ matrix.ziel }}" | tr 'a-z-' 'A-Z_')
+          { echo "GTK_CONDA=$P"; echo "GTK_WERKZEUG=$W"; echo "GSM_QUELLE=$HOME/gsm"; echo "MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX"; echo "PKG_CONFIG=$W/bin/pkg-config"; echo "PKG_CONFIG_ALLOW_CROSS=1"
+            echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH"; echo "PKG_CONFIG_LIBDIR=$PKG_CONFIG_LIBDIR"; echo "CARGO_TARGET_${Z}_RUSTFLAGS=-L native=$P/lib -L native=$HOME/gsmlib"
+            [ "$W" != "$P" ] || echo "DYLD_FALLBACK_LIBRARY_PATH=$P/lib"; } >> "$GITHUB_ENV"
           rustup update stable --no-self-update; rustup default stable
           echo "VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)" >> "$GITHUB_ENV"
       - name: Bauen und testen
         run: |
-          cargo build --release --locked
+          rustup target add ${{ matrix.ziel }}
+          cargo build --release --locked --target ${{ matrix.ziel }}
+          [ "${{ matrix.art }}" != Apple-Chip ] || exit 0
           # die Tests spielen mehrere Stationen auf 127.0.0.x; der Mac kennt von sich aus nur 127.0.0.1
           for i in $(seq 2 254); do sudo ifconfig lo0 alias 127.0.0.$i up; done
-          cargo test --release --locked
+          cargo test --release --locked --target ${{ matrix.ziel }}
       - name: Programm und Abbild
         run: |
           mkdir -p dist abbild
-          python3 packaging/mac/app.py target/release/saxlink "$VERSION" abbild ${{ matrix.art }}
+          python3 packaging/mac/app.py target/${{ matrix.ziel }}/release/saxlink "$VERSION" abbild ${{ matrix.art }}
           mkdir fontes; mv abbild/pakete.txt .; for x in rezepte adressen.txt; do [ ! -e abbild/$x ] || mv abbild/$x fontes/; done
           ln -s /Applications abbild/Applications
           cp packaging/mac/Bitte-zuerst-lesen.txt abbild/
           hdiutil create -quiet -volname "SAXLINK $VERSION" -srcfolder abbild -format UDZO -ov "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg"
           ls -la dist
+      - name: Apple-Chip, jede Datei auf Bauart und Signatur prüfen
+        if: matrix.art == 'Apple-Chip'
+        run: |
+          A=abbild/SAXLINK.app; n=0
+          while read -r f; do
+            [ "$(lipo -archs "$f")" = arm64 ] || { echo "falsche Bauart: $f $(lipo -archs "$f")"; exit 1; }
+            codesign --verify --strict "$f"; n=$((n+1))
+          done < <(find "$A/Contents/MacOS" "$A/Contents/Frameworks" "$A/Contents/Resources" -type f \( -perm +111 -o -name '*.dylib' -o -name '*.so' \) -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
+          codesign --verify --deep --strict "$A"; echo "$n Dateien: alle arm64 und gültig signiert"; cat "$A/Contents/Resources/loaders/loaders.cache" || true
       - name: Aus dem Abbild öffnen, ohne Homebrew
+        if: matrix.art != 'Apple-Chip'
         run: |
           hdiutil attach -quiet "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}.dmg" -mountpoint /tmp/abbild
           cp -R /tmp/abbild/SAXLINK.app /Applications/; hdiutil detach -quiet /tmp/abbild
@@ -258,7 +279,10 @@ jobs:
           fi
           tar -cf "dist/SAXLINK-$VERSION-Mac-${{ matrix.art }}-Bibliotheken-Quellen.tar" fontes; ls -la fontes dist
       - uses: actions/upload-artifact@v7
-        with: { name: "dateien-mac-${{ matrix.art }}", path: dist/SAXLINK-*, retention-days: 5 }
+        if: matrix.art == 'Apple-Chip'
+        with: { name: SAXLINK-Test-Apple-Chip, path: dist/*.dmg, retention-days: 30 }
+      - uses: actions/upload-artifact@v7
+        with: { name: "dateien-mac-${{ matrix.art }}", path: dist/SAXLINK-*, retention-days: 14 }
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "probe-mac-${{ matrix.art }}", path: bilder/, retention-days: 5, if-no-files-found: warn }

@@ -11,6 +11,7 @@ R = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 B = subprocess.run(["brew", "--prefix"], capture_output=True, text=True, check=True).stdout.strip()
 C = os.environ.get("GTK_CONDA", "")
 P = C or B               # hier liegt GTK
+W = os.environ.get("GTK_WERKZEUG") or P   # und hier die Werkzeuge, die auf diesem Rechner laufen
 conda = {}               # Datei -> Beschreibung ihres Pakets
 for j in glob.glob(f"{C}/conda-meta/*.json") if C else []:
     m = json.load(open(j))
@@ -42,8 +43,9 @@ quellen = [x for m in ("dylib", "so") for x in glob.glob(f"{P}/lib/gdk-pixbuf-2.
 if quellen:
     os.makedirs(lader)
     for q in quellen: shutil.copy(paket(q), f"{lader}/{os.path.basename(q)}")
-    ablage = f"{P}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
-    cache = open(ablage).read() if os.path.exists(ablage) else lauf(f"{P}/bin/gdk-pixbuf-query-loaders", *quellen)
+    ablage = f"{W}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+    eigene = [f"{W}/lib/gdk-pixbuf-2.0/2.10.0/loaders/{os.path.basename(q)}" for q in quellen]
+    cache = open(ablage).read() if os.path.exists(ablage) else lauf(f"{W}/bin/gdk-pixbuf-query-loaders", *eigene)
     cache = "\n".join(z for z in cache.splitlines() if not z.startswith("#"))
     cache = re.sub(r'^"[^"]*/([^/"]+\.(?:dylib|so))"', r'"@LADER@/\1"', cache, flags=re.M)
     open(f"{lader}/loaders.cache", "w").write(cache + "\n")
@@ -86,7 +88,7 @@ print(len(dateien) - 1, "Bibliotheken")
 # Daten: Schemas, Symbole, Schrift
 for s in glob.glob(f"{P}/share/glib-2.0/schemas/org.gtk.gtk4.*.xml"):
     paket(s); shutil.copy(s, f"{I}/Resources/share/glib-2.0/schemas/")
-lauf(f"{P}/bin/glib-compile-schemas", f"{I}/Resources/share/glib-2.0/schemas")
+lauf(f"{W}/bin/glib-compile-schemas", f"{I}/Resources/share/glib-2.0/schemas")
 for n in ("Adwaita", "hicolor"):
     q = f"{P}/share/icons/{n}"
     if os.path.isdir(q):
