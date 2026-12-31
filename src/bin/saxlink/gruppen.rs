@@ -144,10 +144,14 @@ impl App {
 
     pub fn benenne_gruppe(self: &Rc<Self>, i: usize, name: &str) {
         self.aendere_gruppen(|c| c.benenne_gruppe(i, name));
-        // der Fokus soll nicht auf irgendeinem Knopf landen, sonst löst die Eingabetaste ihn aus
-        if gtk::prelude::GtkWindowExt::focus(&self.fenster).is_none_or(|f| !f.is::<gtk::Text>()) {
-            gtk::prelude::GtkWindowExt::set_focus(&self.fenster, None::<&gtk::Widget>);
-        }
+        // Das Namensfeld ist weg, und GTK gibt den Fokus gleich dem nächsten Knopf: den nimmt die Eingabetaste sonst
+        let f = self.fenster.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(80), move || {
+            use gtk::prelude::GtkWindowExt;
+            if let Some(f) = f.upgrade() && GtkWindowExt::focus(&f).is_some_and(|w| w.is::<gtk::Button>()) {
+                GtkWindowExt::set_focus(&f, None::<&gtk::Widget>);
+            }
+        });
     }
 
     /// Klick auf den Stern eines Favoriten: in welche Gruppe?
