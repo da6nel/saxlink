@@ -38,7 +38,10 @@ pub fn lies(antwort: &str, eigene: &str, datei: &str) -> Option<Neu> {
         return None;
     }
     let version = j["tag_name"].as_str()?.trim_start_matches(['v', 'V']).to_string();
-    if zahlen(&version)? <= zahlen(eigene)? {
+    // eine Testversion (1.1.0-test1) ist etwas älter als ihre Vollversion (1.1.0)
+    let (nummer, test) = eigene.split_once(['-', '~']).map_or((eigene, false), |(n, _)| (n, true));
+    let (neu, alt) = (zahlen(&version)?, zahlen(nummer)?);
+    if neu < alt || neu == alt && !test {
         return None;
     }
     let gut = |u: &&str| u.starts_with("https://github.com/");
@@ -82,6 +85,9 @@ mod tests {
         assert_eq!(lies(&antwort("v1.0.0", false, "https://example.org/SaxLink.exe"), "0.2.2", ".exe"), None);
         assert_eq!(lies(&antwort("neu", false, u), "0.2.2", ".exe"), None);
         assert_eq!(lies("kein JSON", "0.2.2", ".exe"), None);
+        // die Testversion meldet ihre Vollversion, aber nicht die davor
+        assert_eq!(lies(&antwort("v1.0.0", false, u), "1.0.0-test1", ".exe").map(|n| n.version), Some("1.0.0".into()));
+        assert_eq!(lies(&antwort("v1.0.0", false, u), "1.1.0-test1", ".exe"), None);
     }
 
     #[test]

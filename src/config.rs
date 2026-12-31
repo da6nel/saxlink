@@ -202,7 +202,32 @@ pub struct MenueCfg {
     pub ausgeblendet: bool,
     /// Zusätzliche Länder unter REGION (ISO-Codes).
     pub laender: Vec<String>,
+    /// Auch die Stationsliste daneben ist ausgeblendet.
+    pub liste_zu: bool,
 }
+
+/// SaxLink: eine der vier Gruppen unter Favoriten. Die Reihenfolge der Stationen steht in `favorites`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Gruppe {
+    /// Leer = "Gruppe 1" bis "Gruppe 4".
+    pub name: String,
+    pub rufe: Vec<String>,
+}
+
+/// SaxLink: eine Speichertaste (M1 bis M4). Ohne Rufzeichen ist sie frei.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Speicher {
+    pub ruf: String,
+    /// Eigene Beschriftung; leer = der Text der Station.
+    pub name: String,
+    /// Der zuletzt bekannte Text der Station, für die Zeit, in der sie nicht online ist.
+    pub ort: String,
+}
+
+pub const GRUPPEN: usize = 4;
+pub const SPEICHER: usize = 4;
 
 /// Der Testkanal von EchoLink: Er spielt zurück, was man sagt.
 pub const ECHOTEST: &str = "*ECHOTEST*";
@@ -293,6 +318,10 @@ pub struct Config {
     /// SaxLink: *ECHOTEST* ist schon einmal in die Favoriten gelegt worden. Wer ihn entfernt, bekommt ihn nicht wieder.
     #[serde(default)]
     pub echotest_gemerkt: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gruppen: Vec<Gruppe>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub speicher: Vec<Speicher>,
 }
 
 impl Config {
@@ -330,6 +359,8 @@ impl Config {
             menue: MenueCfg::default(),
             ton_senden: true,
             echotest_gemerkt: true,
+            gruppen: Vec::new(),
+            speicher: Vec::new(),
         }
     }
 
@@ -342,6 +373,53 @@ impl Config {
             self.favorites.push(ECHOTEST.into());
         }
         true
+    }
+
+    pub fn gruppenname(&self, i: usize) -> String {
+        self.gruppen.get(i).map(|g| g.name.trim()).filter(|n| !n.is_empty()).map_or_else(|| format!("Gruppe {}", i + 1), str::to_string)
+    }
+
+    pub fn gruppe_von(&self, ruf: &str) -> Option<usize> {
+        self.gruppen.iter().position(|g| g.rufe.iter().any(|r| r.eq_ignore_ascii_case(ruf)))
+    }
+
+    pub fn benenne_gruppe(&mut self, i: usize, name: &str) {
+        self.gruppen.resize(GRUPPEN.max(self.gruppen.len()), Gruppe::default());
+        let name = name.trim();
+        // der vorgegebene Name wird nicht gespeichert
+        self.gruppen[i].name = if name == format!("Gruppe {}", i + 1) { String::new() } else { name.chars().take(24).collect() };
+    }
+
+    /// Legt eine Station in eine Gruppe (None: ohne Gruppe) und macht sie zum Favoriten, wenn sie es noch nicht ist.
+    pub fn setze_gruppe(&mut self, ruf: &str, gruppe: Option<usize>) {
+        if !self.favorites.iter().any(|f| f.eq_ignore_ascii_case(ruf)) {
+            self.favorites.push(ruf.to_string());
+        }
+        self.aus_gruppen(ruf);
+        if let Some(i) = gruppe {
+            self.gruppen.resize(GRUPPEN.max(self.gruppen.len()), Gruppe::default());
+            self.gruppen[i].rufe.push(ruf.to_string());
+        }
+    }
+
+    pub fn aus_gruppen(&mut self, ruf: &str) {
+        self.gruppen.iter_mut().for_each(|g| g.rufe.retain(|r| !r.eq_ignore_ascii_case(ruf)));
+    }
+
+    /// Schiebt einen Favoriten vor oder hinter einen anderen und in dessen Gruppe.
+    pub fn schiebe_favorit(&mut self, ruf: &str, zu: &str, davor: bool) {
+        if ruf.eq_ignore_ascii_case(zu) || !self.favorites.iter().any(|f| f.eq_ignore_ascii_case(zu)) {
+            return;
+        }
+        self.setze_gruppe(ruf, self.gruppe_von(zu));
+        self.favorites.retain(|f| !f.eq_ignore_ascii_case(ruf));
+        let i = self.favorites.iter().position(|f| f.eq_ignore_ascii_case(zu)).unwrap_or(self.favorites.len());
+        self.favorites.insert(if davor { i } else { i + 1 }, ruf.to_string());
+    }
+
+    pub fn setze_speicher(&mut self, i: usize, s: Speicher) {
+        self.speicher.resize(SPEICHER.max(self.speicher.len()), Speicher::default());
+        self.speicher[i] = s;
     }
 
     /// Enough to log in to the directory.
@@ -475,6 +553,33 @@ mod tests {
         let mut c: Config = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
         assert!(!c.merke_echotest());
         assert_eq!(c.favorites, ["DB0FBG-R"]);
+    }
+
+    #[test]
+    fn gruppen_und_reihenfolge() {
+        let mut c = Config::blank();
+        c.favorites = ["A", "B", "C"].map(String::from).to_vec();
+        assert_eq!((c.gruppenname(2), c.gruppe_von("a")), ("Gruppe 3".into(), None));
+        c.benenne_gruppe(0, " Sachsen ");
+        c.setze_gruppe("a", Some(0));
+        c.setze_gruppe("D", Some(3));
+        assert_eq!((c.gruppenname(0), c.gruppe_von("A"), c.gruppe_von("d")), ("Sachsen".into(), Some(0), Some(3)));
+        assert_eq!(c.favorites, ["A", "B", "C", "D"]);
+        // jede Station liegt in höchstens einer Gruppe
+        c.setze_gruppe("A", Some(1));
+        assert_eq!(c.gruppen.iter().map(|g| g.rufe.len()).sum::<usize>(), 2);
+        // vor D: kommt damit in dessen Gruppe
+        c.schiebe_favorit("A", "D", true);
+        assert_eq!((c.favorites.join(""), c.gruppe_von("A")), ("BCAD".into(), Some(3)));
+        c.schiebe_favorit("D", "B", false);
+        assert_eq!((c.favorites.join(""), c.gruppe_von("D")), ("BDCA".into(), None));
+        c.schiebe_favorit("D", "X", true);
+        assert_eq!(c.favorites.join(""), "BDCA");
+        c.benenne_gruppe(0, "Gruppe 1");
+        assert_eq!(c.gruppen[0].name, "");
+        c.setze_speicher(2, Speicher { ruf: "DB0FBG-R".into(), ..Default::default() });
+        let d: Config = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+        assert_eq!((d.gruppen, d.speicher.len()), (c.gruppen, 4));
     }
 
     #[test]

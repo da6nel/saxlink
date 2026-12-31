@@ -713,16 +713,18 @@ impl Session {
         match favs.iter().position(|c| c.eq_ignore_ascii_case(callsign)) {
             Some(i) => {
                 favs.remove(i);
+                self.cfg.aus_gruppen(callsign);
             }
             None => favs.push(callsign.to_string()),
         }
         if self.demo {
             return;
         }
-        let favorites = self.cfg.favorites.clone();
+        let (favorites, gruppen) = (self.cfg.favorites.clone(), self.cfg.gruppen.clone());
         let saved = config::load().and_then(|on_disk| {
             let mut c = on_disk.unwrap_or_else(|| self.cfg.clone());
             c.favorites = favorites;
+            c.gruppen = gruppen;
             config::save(&c)
         });
         if let Err(e) = saved {

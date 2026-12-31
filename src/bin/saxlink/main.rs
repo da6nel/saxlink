@@ -13,6 +13,7 @@ mod chamada_cq;
 mod demo;
 mod einstellungen;
 mod einstieg;
+mod gruppen;
 mod historico;
 mod klangleiste;
 #[cfg(windows)]
@@ -26,6 +27,7 @@ mod paises;
 mod paises_nomes;
 mod paises_tabela;
 mod qsolog;
+mod speicher;
 mod standort;
 mod stil;
 mod textos;
@@ -120,6 +122,8 @@ struct Zustand {
 struct App {
     /// Kleiner Bildschirm: engere Spalten.
     schmal: bool,
+    /// Breite des Bildschirms.
+    schirm: i32,
     fenster: gtk::ApplicationWindow,
     /// Der Status: Punkt, Text, FREI oder BESETZT und der Knopf.
     netz: gtk::Box,
@@ -129,6 +133,12 @@ struct App {
     rufzeichen: gtk::Label,
     /// Der schmale Streifen mit dem Plus, wenn das Menü ausgeblendet ist.
     menue_zu: gtk::Box,
+    /// Dasselbe für die Stationsliste.
+    liste_zu: gtk::Box,
+    speicher: speicher::Tasten,
+    /// Alles im Fenster; hierüber schwebt eine Station, die gerade gezogen wird.
+    ganz: gtk::Overlay,
+    zug: gruppen::ZugFeld,
     b_leiste: gtk::Button,
     menue: menue::Menue,
     stapel: gtk::Stack,
@@ -147,6 +157,8 @@ struct App {
     liste: gio::ListStore,
     sieb: gtk::CustomFilter,
     gesiebt: gtk::FilterListModel,
+    sortiert: gtk::SortListModel,
+    lv: gtk::ListView,
     leer: gtk::Label,
     b_cq: gtk::Button,
     // Verbindung
@@ -1018,12 +1030,16 @@ impl App {
         let Some(s) = z.sitzung.as_ref() else { return };
         let (fav, rest): (Vec<&Station>, Vec<&Station>) = s.stations.iter().partition(|x| s.is_favorite(&x.callsign));
         let zahlen = menue::zaehle(&s.stations);
-        let v: Vec<glib::BoxedAnyObject> = fav.into_iter().chain(rest).map(|x| glib::BoxedAnyObject::new(x.clone())).collect();
+        // Favoriten, die gerade nicht online sind, bekommen eine blasse Zeile (ohne Node)
+        let fort = |r: &&String| !s.stations.is_empty() && s.find(r).is_none();
+        let fort: Vec<Station> = s.cfg.favorites.iter().filter(fort).map(|r| Station { callsign: r.clone(), description: String::new(), busy: false, id: 0, ip: std::net::Ipv4Addr::UNSPECIFIED }).collect();
+        let v: Vec<glib::BoxedAnyObject> = fav.into_iter().chain(rest).cloned().chain(fort).map(glib::BoxedAnyObject::new).collect();
         drop(z);
         self.z.borrow_mut().zahlen = zahlen;
         // die Liste fragt beim Füllen das Sieb, und das liest den Zustand
         self.liste.splice(0, self.liste.n_items(), &v);
         self.zeige_auswahl();
+        self.zeige_speicher();
     }
 
     fn heimat(&self) -> String {
@@ -1031,6 +1047,7 @@ impl App {
     }
 
     fn waehle(self: &Rc<Self>, a: Auswahl) {
+        let vorher = self.in_favoriten();
         {
             let mut z = self.z.borrow_mut();
             if let Auswahl::Stationen(o, art) = &a {
@@ -1046,14 +1063,39 @@ impl App {
             z.auswahl = a.clone();
             z.suche.clear();
         }
+        let fav = self.in_favoriten();
         self.suche.set_text("");
+        // wer links eine Liste wählt, will sie auch sehen
+        if !matches!(a, Auswahl::Karte | Auswahl::Logbuch | Auswahl::Runden) && self.liste_ist_zu() {
+            self.merke(|c| c.menue.liste_zu = false);
+        }
         self.zeige_bereich(match a {
             Auswahl::Karte => 1,
             Auswahl::Logbuch => 2,
             Auswahl::Runden => 3,
             _ => 0,
         });
+        if !fav {
+            self.ordne_liste();
+        }
         self.siebe();
+        if fav {
+            self.ordne_liste();
+        }
+        if fav != vorher {
+            // die Zeilen neu, damit der Griff erscheint oder verschwindet
+            self.fuelle_liste();
+        }
+    }
+
+    fn liste_ist_zu(&self) -> bool {
+        self.z.borrow().sitzung.as_ref().is_some_and(|s| s.cfg.menue.liste_zu)
+    }
+
+    fn liste_umschalten(&self) {
+        let zu = !self.liste_ist_zu();
+        self.merke(|c| c.menue.liste_zu = zu);
+        self.zeige_bereich(0);
     }
 
     /// Menü, Überschrift und Länderliste nach der aktuellen Auswahl.
@@ -1069,7 +1111,14 @@ impl App {
                 (menue::ortsname(o).to_uppercase(), if i == 0 { format!("{n} Station{}", if m == 1 { "" } else { "en" }) } else { format!("{}, {n} online", menue::ARTEN[i].1) })
             }
             Auswahl::Laender => ("ALLE LÄNDER".into(), format!("{} Länder mit Stationen online", z.zahlen.laender.len())),
-            Auswahl::Favoriten => ("FAVORITEN".into(), "Deine gemerkten Stationen, die online sind".into()),
+            Auswahl::Favoriten => {
+                let gruppiert = s.cfg.gruppen.iter().any(|g| !g.rufe.is_empty());
+                ("FAVORITEN".into(), format!("{} gemerkt{}", s.cfg.favorites.len(), if gruppiert { ", nach Gruppen" } else { "" }))
+            }
+            Auswahl::Gruppe(i) => {
+                let n = s.cfg.gruppen.get(*i).map_or(0, |g| g.rufe.len());
+                (s.cfg.gruppenname(*i).to_uppercase(), if n == 1 { "1 Station in dieser Gruppe".into() } else { format!("{n} Stationen in dieser Gruppe") })
+            }
             Auswahl::Alarme => ("ALARME".into(), "SaxLink meldet sich, wenn sie kommen, gehen oder frei werden".into()),
             _ => (String::new(), String::new()),
         };
@@ -1094,7 +1143,8 @@ impl App {
             offen: z.offen.as_ref(),
             heimat: &heimat,
             laender: &laender,
-            favoriten: s.stations.iter().filter(|x| s.is_favorite(&x.callsign)).count(),
+            favoriten: s.cfg.favorites.len(),
+            gruppen: &(0..config::GRUPPEN).map(|i| (s.cfg.gruppenname(i), s.cfg.gruppen.get(i).map_or(0, |g| g.rufe.len()))).collect::<Vec<_>>(),
             alarme: s.cfg.alarmes.len(),
             qsos: self.assist.anzahl(),
             runden: s.cfg.agenda.len(),
@@ -1152,18 +1202,20 @@ impl App {
         let da = match z.auswahl {
             Auswahl::Favoriten => z.sitzung.as_ref().is_some_and(|s| s.is_favorite(&st.callsign)),
             Auswahl::Alarme => z.sitzung.as_ref().is_some_and(|s| s.cfg.alarmes.contains(&vigia::chave(&st.callsign))),
-            _ => z.auswahl.passt(st),
+            Auswahl::Gruppe(i) => z.sitzung.as_ref().is_some_and(|s| s.cfg.gruppe_von(&st.callsign) == Some(i)),
+            _ => st.id != 0 && z.auswahl.passt(st),
         };
         let q = &z.suche;
-        da && !(z.nur_freie && st.busy)
+        da && !(z.nur_freie && (st.busy || st.id == 0))
             && (q.is_empty() || st.callsign.to_lowercase().contains(q) || st.description.to_lowercase().contains(q) || st.id.to_string() == *q)
     }
 
-    fn favorit(&self, ruf: &str) {
+    fn favorit(self: &Rc<Self>, ruf: &str) {
         if let Some(s) = self.z.borrow_mut().sitzung.as_mut() {
             s.toggle_favorite(ruf);
         }
         self.fuelle_liste();
+        self.ordne_liste();
     }
 
     fn alarm(&self, ruf: &str) {
@@ -1229,10 +1281,14 @@ impl App {
     fn zeige_bereich(&self, i: usize) {
         self.stapel.set_visible_child_name(BEREICHE[i]);
         // bei Karte, Logbuch und Runden gehört der Platz dem Inhalt; die Verbindung rückt nach rechts
+        let zu = i == 0 && self.liste_ist_zu();
+        self.stapel.set_visible(!zu);
+        self.liste_zu.set_visible(zu);
         self.stapel.set_hexpand(i > 0);
         self.stapel.set_width_request(if i > 0 { 360 } else if self.schmal { 290 } else { 316 });
         self.mitte.set_hexpand(i == 0);
         klasse(&self.mitte, "leiste", i > 0);
+        self.speicher_breite();
         match i {
             1 => self.fuelle_karte(),
             2 => self.fuelle_logbuch(),
@@ -1251,6 +1307,7 @@ impl App {
                 self.chat_feld.grab_focus();
             }
         }
+        self.speicher_breite();
         self.leisten_knoepfe();
     }
 
@@ -1268,6 +1325,7 @@ impl App {
         let zeigen = !self.menue.raiz.is_visible();
         self.menue.raiz.set_visible(zeigen);
         self.menue_zu.set_visible(!zeigen);
+        self.speicher_breite();
         self.merke(|c| c.menue.ausgeblendet = !zeigen);
     }
 
@@ -1373,6 +1431,7 @@ impl App {
     fn schritt(self: &Rc<Self>) -> glib::ControlFlow {
         self.sende_schritt();
         self.dunkel_schritt();
+        self.speicher_breite();
         let ergebnis = self.z.borrow_mut().sitzung.as_mut().map(|s| s.poll());
         let fertig = {
             let z = self.z.borrow();
@@ -1394,6 +1453,7 @@ impl App {
         };
         if self.z.borrow().qso.as_ref().map(|q| q.ruf.clone()) != verbunden {
             self.qso_wechsel(verbunden);
+            self.zeige_speicher();
         }
         self.freischaltung_schritt(matches!(ergebnis, Some(Update::StationsChanged)));
         if matches!(ergebnis, Some(Update::StationsChanged)) {
@@ -1727,6 +1787,13 @@ impl App {
             }
         }
         let leer = self.gesiebt.n_items() == 0 && !s.stations.is_empty();
+        if leer {
+            text(&self.leer, if matches!(z.auswahl, Auswahl::Gruppe(_)) && z.suche.is_empty() && !z.nur_freie {
+                "Noch keine Station. Ziehe eine auf den Namen der Gruppe links, oder klicke in den Favoriten auf ihren Stern."
+            } else {
+                "Keine Station gefunden."
+            });
+        }
         self.leer.set_visible(leer);
     }
 
@@ -1803,6 +1870,7 @@ fn station_fabrik(app: Weak<App>) -> gtk::SignalListItemFactory {
         let i = i.downcast_ref::<gtk::ListItem>().unwrap();
         let k = waagrecht(8);
         k.add_css_class("station");
+        k.append(&gruppen::griff());
         let t = senkrecht(0);
         t.set_hexpand(true);
         t.set_valign(gtk::Align::Center);
@@ -1830,9 +1898,10 @@ fn station_fabrik(app: Weak<App>) -> gtk::SignalListItemFactory {
         let (a2, i2) = (a.clone(), i.downgrade());
         let ruf_von = move || i2.upgrade().and_then(|i| i.item()).and_then(|o| objekt::<Station>(&o)).map(|s| s.callsign);
         let r = ruf_von.clone();
-        stern.connect_clicked(move |_| {
+        stern.connect_clicked(move |b| {
             if let (Some(app), Some(ruf)) = (a2.upgrade(), r()) {
-                app.favorit(&ruf);
+                let fav = app.z.borrow().sitzung.as_ref().is_some_and(|s| s.is_favorite(&ruf));
+                if fav { app.sternmenue(b, &ruf) } else { app.favorit(&ruf) }
             }
         });
         // rechte Maustaste: Favorit und Alarm
@@ -1879,9 +1948,14 @@ fn station_fabrik(app: Weak<App>) -> gtk::SignalListItemFactory {
         let fav = s.is_some_and(|s| s.is_favorite(&st.callsign));
         let alarm = s.is_some_and(|s| s.cfg.alarmes.contains(&vigia::chave(&st.callsign)));
         let (ort, belegt) = belegung(&st.description);
-        let t = k.first_child().unwrap();
+        // daran erkennt das Ziehen die Station
+        k.set_widget_name(&st.callsign);
+        let griff = k.first_child().unwrap();
+        griff.set_visible(z.as_ref().is_some_and(|z| matches!(z.auswahl, Auswahl::Favoriten | Auswahl::Gruppe(_))));
+        klasse(&k, "mit-griff", griff.is_visible());
+        let t = griff.next_sibling().unwrap();
         t.first_child().and_downcast::<gtk::Label>().unwrap().set_text(&st.callsign);
-        t.last_child().and_downcast::<gtk::Label>().unwrap().set_text(&ort);
+        t.last_child().and_downcast::<gtk::Label>().unwrap().set_text(if st.id == 0 { "nicht online" } else { &ort });
         let zahl = t.next_sibling().unwrap();
         zahl.set_visible(belegt.is_some());
         if let Some(b) = belegt {
@@ -1889,12 +1963,13 @@ fn station_fabrik(app: Weak<App>) -> gtk::SignalListItemFactory {
             zahl.set_tooltip_text(Some(&b.text()));
         }
         let lage = zahl.next_sibling().and_downcast::<gtk::Label>().unwrap();
-        let l = if hier { "verbunden".to_string() } else if st.busy { "besetzt".into() } else { "frei".to_string() };
-        lage.set_text(&if alarm { format!("Alarm · {l}") } else { l });
+        klasse(&k, "fort", st.id == 0 && !hier);
+        let l = if hier { "verbunden".to_string() } else if st.id == 0 { String::new() } else if st.busy { "besetzt".into() } else { "frei".to_string() };
+        lage.set_text(&if alarm { if l.is_empty() { "Alarm".into() } else { format!("Alarm · {l}") } } else { l });
         klasse(&lage, "besetzt", st.busy && !hier);
         let stern = k.last_child().and_downcast::<gtk::Button>().unwrap();
         stern.set_label(if fav { "★" } else { "☆" });
-        stern.set_tooltip_text(Some(if fav { "Favorit" } else { "Zu den Favoriten" }));
+        stern.set_tooltip_text(Some(if fav { "Favorit: Gruppe wählen oder entfernen" } else { "Zu den Favoriten" }));
         klasse(&stern, "stern", fav);
         klasse(&k, "verbunden", hier);
     });
@@ -2009,6 +2084,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
     let breite = gdk::Display::default().and_then(|d| d.monitors().item(0)).and_downcast::<gdk::Monitor>().map_or((1920, 1080), |m| (m.geometry().width(), m.geometry().height()));
     let schmal = breite.0 < 1500;
     let flach = breite.1 < 860;
+    let niedrig = breite.1 < 780;
 
     let app = Rc::new_cyclic(|schwach: &Weak<App>| {
         // Jeder Rückruf holt sich die App erst, wenn er gebraucht wird
@@ -2106,7 +2182,24 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
 
         let raiz = waagrecht(0);
         // ── Ganz links: das Menü
-        let menue = menue::neu(ruf!(|a, x: Auswahl| a.waehle(x)), ruf!(|a| a.menue_umschalten()));
+        let menue = menue::neu(ruf!(|a, x: Auswahl| a.waehle(x)), ruf!(|a| a.menue_umschalten()), ruf!(|a, i: usize, n: String| a.benenne_gruppe(i, &n)));
+        let doppelt = gtk::EventControllerLegacy::new();
+        doppelt.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let (w, letzter) = (schwach.clone(), Cell::new(None::<(Instant, (f64, f64))>));
+        doppelt.connect_event(move |_, e| {
+            let taste = e.downcast_ref::<gdk::ButtonEvent>().is_some_and(|b| b.event_type() == gdk::EventType::ButtonPress && b.button() == gdk::BUTTON_PRIMARY);
+            let (true, Some((x, y)), Some(a)) = (taste, e.position(), w.upgrade()) else { return glib::Propagation::Proceed };
+            let (dx, dy) = a.fenster.surface_transform();
+            let Some(p) = a.fenster.compute_point(&a.menue.raiz, &gtk::graphene::Point::new((x - dx) as f32, (y - dy) as f32)) else { return glib::Propagation::Proceed };
+            let jetzt = Instant::now();
+            let zeit = Duration::from_millis(gtk::Settings::default().map_or(400, |s| s.gtk_double_click_time().max(400)) as u64);
+            if letzter.take().is_some_and(|(t, (u, v))| jetzt - t < zeit && (u - x).hypot(v - y) < 8.0) && a.menue.doppelklick(p.x() as f64, p.y() as f64) {
+                return glib::Propagation::Stop;
+            }
+            letzter.set(Some((jetzt, (x, y))));
+            glib::Propagation::Proceed
+        });
+        menue.raiz.add_controller(doppelt);
         menue.raiz.set_width_request(if schmal { 200 } else { 224 });
         raiz.append(&menue.raiz);
         let menue_zu = senkrecht(0);
@@ -2117,12 +2210,21 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         b.connect_clicked(ruf!(|a, _| a.menue_umschalten()));
         menue_zu.append(&b);
         raiz.append(&menue_zu);
+        let liste_zu = senkrecht(0);
+        liste_zu.add_css_class("leiste");
+        liste_zu.add_css_class("links");
+        liste_zu.set_visible(false);
+        let b = menue::rund("+", "Stationen einblenden");
+        rand(&b, 19, 10, 0);
+        b.connect_clicked(ruf!(|a, _| a.liste_umschalten()));
+        liste_zu.append(&b);
 
         // ── Daneben: Stationen, Karte, Logbuch oder Runden
         let stapel = gtk::Stack::new();
         stapel.set_width_request(if schmal { 290 } else { 316 });
         stapel.set_hexpand(false);
         stapel.set_hhomogeneous(false);
+        stapel.set_vhomogeneous(false);
         stapel.add_css_class("leiste");
         stapel.add_css_class("links");
 
@@ -2147,6 +2249,11 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         b_land.connect_clicked(ruf!(|a, _| a.land_merken()));
         k.append(&t);
         k.append(&b_land);
+        let b = menue::rund("−", "Stationen ausblenden");
+        b.set_valign(gtk::Align::Start);
+        b.set_margin_top(3);
+        b.connect_clicked(ruf!(|a, _| a.liste_umschalten()));
+        k.append(&b);
         sp.append(&k);
         let k = waagrecht(6);
         let suche = gtk::SearchEntry::new();
@@ -2179,16 +2286,36 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
             _ => true,
         });
         let gesiebt = gtk::FilterListModel::new(Some(liste.clone()), Some(sieb.clone()));
-        let lv = gtk::ListView::new(Some(gtk::NoSelection::new(Some(gesiebt.clone()))), Some(station_fabrik(schwach.clone())));
+        let sortiert = gtk::SortListModel::new(Some(gesiebt.clone()), None::<gtk::Sorter>);
+        let lv = gtk::ListView::new(Some(gtk::NoSelection::new(Some(sortiert.clone()))), Some(station_fabrik(schwach.clone())));
         lv.set_single_click_activate(true);
         lv.connect_activate(ruf!(|a, lv, i| {
             if let Some(st) = lv.model().and_then(|m| m.item(i)).and_then(|o| objekt::<Station>(&o)) {
-                a.frage_verbinden(&st);
+                if st.id == 0 { a.hinweise(&format!("{} ist gerade nicht online.", st.callsign)) } else { a.frage_verbinden(&st) }
             }
         }));
+        // eine Station mit der Maus in eine Gruppe ziehen oder in den Favoriten verschieben
+        let g = gtk::GestureDrag::new();
+        g.set_button(gdk::BUTTON_PRIMARY);
+        g.set_propagation_phase(gtk::PropagationPhase::Capture);
+        g.connect_drag_begin(ruf!(|a, g, x, y| {
+            if !a.zug_beginnt(x, y) {
+                g.set_state(gtk::EventSequenceState::Denied);
+            }
+        }));
+        g.connect_drag_update(ruf!(|a, g, x, y| {
+            if a.zug_bewegt(x, y) {
+                g.set_state(gtk::EventSequenceState::Claimed);
+            }
+        }));
+        g.connect_drag_end(ruf!(|a, _, _, _| a.zug_endet(true)));
+        g.connect_cancel(ruf!(|a, _, _| a.zug_endet(false)));
+        lv.add_controller(g);
+        let lv_liste = lv.clone();
         let leer = label("Keine Station gefunden.", &["leise"]);
         leer.set_visible(false);
         leer.set_margin_start(12);
+        leer.set_wrap(true);
         sp.append(&leer);
         let laender = gtk::ListBox::new();
         laender.add_css_class("laender");
@@ -2290,6 +2417,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         rand(&runden.raiz, 20, 20, 16);
         stapel.add_named(&runden.raiz, Some(BEREICHE[3]));
         raiz.append(&stapel);
+        raiz.append(&liste_zu);
 
         // ── Mitte
         let mitte = senkrecht(0);
@@ -2315,11 +2443,15 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         welle.widget.set_halign(gtk::Align::Center);
         welle.widget.set_content_width(300);
         if flach {
-            welle.widget.set_content_height(66);
+            welle.widget.set_content_height(if niedrig { 48 } else { 66 });
         }
         rand(&welle.widget, if flach { 4 } else { 18 }, 0, if flach { 6 } else { 20 });
         innen.append(&welle.widget);
         let taste = Flaeche::taste();
+        if niedrig {
+            taste.widget.set_content_width(160);
+            taste.widget.set_content_height(160);
+        }
         let ueber = gtk::Overlay::new();
         ueber.set_halign(gtk::Align::Center);
         ueber.set_child(Some(&taste.widget));
@@ -2368,6 +2500,9 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         hinweis.set_lines(4);
         hinweis.set_ellipsize(pango::EllipsizeMode::End);
         innen.append(&hinweis);
+        let speicher = speicher::neu(ruf!(|a, i: usize| a.speicher_druck(i)), ruf!(|a, i: usize| a.belege(i)));
+        speicher.raiz.set_margin_bottom(if flach { 8 } else { 34 });
+        innen.append(&speicher.raiz);
         let k = waagrecht(8);
         k.set_halign(gtk::Align::Center);
         k.set_margin_bottom(if flach { 2 } else { 14 });
@@ -2434,6 +2569,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         leiste.append(&oben);
         let leiste_stapel = gtk::Stack::new();
         leiste_stapel.set_vexpand(true);
+        leiste_stapel.set_vhomogeneous(false);
         let assist = assist::neu(demo);
         leiste_stapel.add_named(&gtk::ScrolledWindow::builder().child(&assist.raiz).hscrollbar_policy(gtk::PolicyType::Never).build(), Some(LEISTE[0]));
         let klang = klangleiste::baue(
@@ -2530,6 +2666,10 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         tasten.connect_key_pressed(move |_, k, _, _| {
             let Some(a) = w.upgrade() else { return glib::Propagation::Proceed };
             let schreibt = gtk::prelude::GtkWindowExt::focus(&a.fenster).is_some_and(|f| f.is::<gtk::Text>() || f.is::<gtk::TextView>());
+            if let Some(i) = [gdk::Key::F1, gdk::Key::F2, gdk::Key::F3, gdk::Key::F4].iter().position(|x| *x == k) {
+                a.speicher_druck(i);
+                return glib::Propagation::Stop;
+            }
             if k != gdk::Key::space || schreibt {
                 return glib::Propagation::Proceed;
             }
@@ -2578,8 +2718,8 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         });
 
         App {
-            schmal, fenster, netz, netz_text, frei, b_netz, rufzeichen, menue_zu, b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
-            titel, untertitel, b_land, suche, b_frei, listen, laender, liste, sieb, gesiebt, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
+            schmal, schirm: breite.0, fenster, netz, netz_text, frei, b_netz, rufzeichen, menue_zu, liste_zu, speicher, ganz, zug: Default::default(), b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
+            titel, untertitel, b_land, suche, b_frei, listen, laender, liste, sieb, gesiebt, sortiert, lv: lv_liste, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
             taste_hinweis, k_rasten, k_aufnahme, k_trennen, t_aufnahme, t_trennen, hinweis, roger, karte, log_liste, log_leer, runden,
             assist, dabei, chat, chat_rolle, chat_feld, spektrum, werte, laut, laut_text, laut_symbol, b_laut, b_neu, dunkel,
             neu: RefCell::new(None),
@@ -2654,6 +2794,8 @@ impl App {
         if let Some(t) = self.assist.setze(cfg) {
             self.hinweise(&t);
         }
+        self.zeige_bereich(0);
+        self.ordne_liste();
         self.zeige_leiste(cfg.assist.zeigen.then_some(0));
         self.zeige_laut();
         self.siebe();

@@ -127,7 +127,10 @@ impl Flaeche {
 
     pub fn taste() -> Flaeche {
         Flaeche::neu(196, 196, |c, w, h, b| {
-            let (x, y) = (w / 2.0, h / 2.0);
+            // auf niedrigen Bildschirmen ist die Taste kleiner
+            let m = w.min(h) / 196.0;
+            c.scale(m, m);
+            let (x, y) = (w / m / 2.0, h / m / 2.0);
             c.set_line_width(4.0);
             c.set_source_rgb(0.902, 0.902, 0.922);
             c.arc(x, y, 95.0, 0.0, TAU);

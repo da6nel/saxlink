@@ -5,7 +5,7 @@ use crate::historico::Contacto;
 use crate::menue::Auswahl;
 use crate::qsolog::{Qrz, Qso};
 use crate::{App, LEISTE};
-use echolink::config::{Config, Entrada};
+use echolink::config::{Config, Speicher, Entrada};
 use echolink::directory::Station;
 use echolink::klang::KlangCfg;
 use echolink::msg::Msg;
@@ -43,6 +43,15 @@ pub fn config() -> Config {
     c.name = "Max".into();
     c.location = "Freiberg".into();
     c.favorites = vec!["DB0DEMO-R".into(), "*ECHOTEST*".into(), "DL2DEMO".into()];
+    c.favorites.extend(["DB0TEST-R", "DL1DEMO-L", "OE9DEMO-R"].map(String::from));
+    c.benenne_gruppe(0, "Sachsen");
+    c.benenne_gruppe(1, "Konferenzen");
+    c.setze_gruppe("DB0DEMO-R", Some(0));
+    c.setze_gruppe("DB0TEST-R", Some(0));
+    c.setze_gruppe("*SACHSEN-DEMO*", Some(1));
+    for (i, (r, o)) in [("DB0DEMO-R", "Relais Freiberg"), ("DB0TEST-R", "Relais Chemnitz"), ("*ECHOTEST*", "Audiotest")].into_iter().enumerate() {
+        c.setze_speicher(i, Speicher { ruf: r.into(), ort: o.into(), name: String::new() });
+    }
     c.alarmes = vec!["OE1DEMO-R".into()];
     c.audio.klang_mikrofon = KlangCfg {
         eq: [-9.0, -6.0, -3.0, 0.0, 0.0, 3.0, 3.0, 6.0, 3.0, 0.0],
@@ -168,6 +177,19 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
         }
         if ansicht == "erstes" {
             app.assist.suche("OE1DEMO");
+        } else if ansicht == "belegen" {
+            app.belege(3);
+        } else if ansicht == "belegen2" {
+            app.belege(1);
+        } else if ansicht == "listezu" {
+            app.liste_umschalten();
+        } else if ansicht == "favoriten" || ansicht == "umbenennen" {
+            app.waehle(Auswahl::Favoriten);
+            if ansicht == "umbenennen" {
+                app.menue.umbenennen(2);
+            }
+        } else if ansicht == "gruppe" {
+            app.waehle(Auswahl::Gruppe(0));
         } else if ansicht == "ohnemenue" {
             app.menue_umschalten();
         } else if ansicht == "frage" || ansicht == "frage2" {

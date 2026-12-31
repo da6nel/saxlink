@@ -3,6 +3,7 @@
 # Veröffentlichung zur Version in Cargo.toml: als Vollversion oder, wenn die Version einen Zusatz hat (1.1.0-test1), als
 # Testversion. Eine schon vorhandene Vollversion wird nie überschrieben. Fehlt darin
 # ein Mac, weil GitHub gerade keinen frei hatte, reicht ein zweiter Klick die Datei nach. Ein Push baut und prüft nur.
+# Ein Zweig bau/windows… baut nur Windows, zum Ausprobieren: Der Installer liegt dann als SAXLINK-Test-Windows beim Lauf.
 # Der Teil für Windows folgt dem Ablauf von LogBeamLink (© 2026 CT7BFV, GPL v3).
 name: SAXLINK veröffentlichen
 
@@ -98,6 +99,10 @@ jobs:
           Get-ChildItem dist\*.exe | ForEach-Object { "{0}  {1:N0} Bytes  SHA-256 {2}" -f $_.Name, $_.Length, (Get-FileHash $_.FullName).Hash }
 
       - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/heads/bau/windows')
+        with: { name: SAXLINK-Test-Windows, path: dist/SAXLINK-*-Windows-Setup.exe, retention-days: 30 }
+
+      - uses: actions/upload-artifact@v7
         with:
           name: dateien-windows
           path: |
@@ -116,6 +121,7 @@ jobs:
           if-no-files-found: warn
 
   linux:
+    if: ${{ !startsWith(github.ref, 'refs/heads/bau/windows') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -172,6 +178,7 @@ jobs:
         with: { name: probe-linux, path: bilder/, retention-days: 5, if-no-files-found: warn }
 
   mac:
+    if: ${{ !startsWith(github.ref, 'refs/heads/bau/windows') }}
     strategy:
       fail-fast: false
       matrix:

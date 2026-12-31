@@ -19,7 +19,8 @@ AppVersion={#Version}
 AppVerName=SAXLINK {#Version}
 AppPublisher=Daniel Gappel DA6NEL
 AppCopyright=© 2026 Daniel Gappel DA6NEL, Octávio Filipe Pereira Gonçalves CT7BFV, KI6UIT · GPL-3.0-or-later
-VersionInfoVersion={#Version}.0
+; ohne den Zusatz einer Testversion (1.1.0-test1), hier sind nur Zahlen erlaubt
+VersionInfoVersion={#Pos('-', Version) > 0 ? Copy(Version, 1, Pos('-', Version) - 1) : Version}.0
 DefaultDirName={autopf}\SaxLink
 DisableProgramGroupPage=yes
 DisableDirPage=auto

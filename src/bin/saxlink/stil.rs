@@ -204,6 +204,66 @@ window.frage { background-color: #ffffff; border-radius: 16px; }
 list.laender row { border-radius: 10px; }
 list.laender row:hover { background-color: #ececf0; }
 
+.station.mit-griff { padding-left: 7px; }
+.griff { color: #b9b9c2; }
+.mit-griff .griff:hover { color: #6e6e73; }
+.station.verbunden .griff { color: #8fc3d3; }
+.station.fort label { color: #8a8a92; }
+.station.davor { box-shadow: inset 0 2px 0 #0b7a9c; }
+.station.danach { box-shadow: inset 0 -2px 0 #0b7a9c; }
+.station.verbunden.davor { box-shadow: inset 0 3px 0 #ffb48f; }
+.station.verbunden.danach { box-shadow: inset 0 -3px 0 #ffb48f; }
+listview header { background-color: transparent; padding: 0; border: none; }
+.gruppenkopf { padding: 15px 11px 4px 11px; }
+.gruppenkopf.erster { padding-top: 2px; }
+.gruppenzahl { font-size: 11px; color: #6e6e73; }
+.gruppenstrich { min-height: 1px; background-color: #e3e3e8; }
+.gruppenkopf.ziel label { color: #084f66; }
+.gruppenkopf.ziel .gruppenstrich { background-color: #0b7a9c; }
+.geist { background-color: #ffffff; border-radius: 10px; padding: 7px 13px; box-shadow: 0 0 0 1px #c9e0e7, 0 10px 24px -8px rgba(0,0,0,0.4); }
+.geist .ruf { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 16px; }
+.menue button.blass { color: #6e6e73; }
+.menue button.ziel { background-color: #e3f0f4; color: #084f66; outline: 2px dashed #0b7a9c; outline-offset: -2px; }
+.menue entry.gruppenname { min-height: 26px; font-size: 13.5px; padding: 0 9px 0 55px; border-radius: 8px; }
+.sternmenue button { padding: 5px 10px; border-radius: 7px; }
+.sternmenue button:hover { background-color: #ececf0; }
+.sternmenue button.gewaehlt { background-color: #d5e8ee; color: #084f66; }
+.sternmenue button.entfernen { color: #a8420f; }
+.sternmenue separator { background-color: #e3e3e8; min-height: 1px; margin: 4px 0; }
+
+button.speicher { background-color: #f5f5f7; border: 1px solid #e3e3e8; border-radius: 11px; padding: 4px 10px 5px 11px; min-height: 37px; letter-spacing: 0; }
+button.speicher:hover { background-color: #ececf0; }
+.sp-ruf { font-size: 15px; font-weight: 400; }
+.sp-ort { font-size: 10.5px; font-weight: 400; color: #6e6e73; }
+.sp-nummer { font-size: 10.5px; font-weight: 300; color: #6e6e73; }
+.sp-punkt { min-width: 6px; min-height: 6px; border-radius: 3px; background-color: #0b7a9c; margin-right: 1px; }
+.speicher.besetzt .sp-punkt { background-color: #c9481a; }
+.speicher.fort .sp-punkt { background-color: #b9b9c2; }
+.speicher.fort .sp-ruf { color: #8a8a92; }
+button.speicher.hier { background-color: #0b7a9c; border-color: #0b7a9c; color: #ffffff; }
+button.speicher.hier:hover { background-color: #096a88; }
+.speicher.hier .sp-punkt { background-color: #ffffff; }
+.speicher.hier .sp-ort, .speicher.hier .sp-nummer { color: #d5e8ee; }
+button.speicher.leer { background-color: transparent; border: 1px dashed #b9b9c2; color: #6e6e73; }
+button.speicher.leer:hover { background-color: #f5f5f7; }
+.speicher.leer .sp-ruf { font-family: "Segoe UI Variable Text", "Segoe UI", "Inter", "Ubuntu", "Noto Sans", sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.4px; }
+button.speicher.eng { padding-left: 8px; padding-right: 8px; }
+.speicher.eng .sp-ruf { font-size: 13px; }
+.speicher.enger .sp-ruf { font-size: 12px; }
+.speicher.sehr-eng .sp-ruf { font-size: 10.5px; }
+button.speicher.sehr-eng { padding-left: 6px; padding-right: 6px; }
+.speicher.leer.eng .sp-ruf { font-size: 10px; }
+button.sp-stift { background-color: transparent; color: #6e6e73; border-radius: 7px; min-width: 11px; min-height: 11px; padding: 4px; margin: 0 5px 4px 0; }
+button.sp-stift:hover { background-color: #dcdce2; color: #1d1d1f; }
+.speicher.hier + button.sp-stift { color: #d5e8ee; }
+.speicher.hier + button.sp-stift:hover { background-color: #075a73; color: #ffffff; }
+window.belegen { background-color: #f5f5f7; }
+.vorschlagsliste { background-color: #ffffff; border: 1px solid #e3e3e8; border-radius: 11px; padding: 4px; }
+.vorschlagsliste button { background-color: transparent; border-radius: 8px; padding: 6px 12px; font-weight: 400; letter-spacing: 0; }
+.vorschlagsliste button:hover, .vorschlagsliste button.gewaehlt { background-color: #d5e8ee; }
+.vs-ruf { font-size: 15px; }
+.vs-besetzt { color: #a8420f; }
+
 entry.rufzeichen { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 25px; letter-spacing: 0.8px; min-height: 48px; border-radius: 12px; padding: 0 15px; }
 .assist-ruf { font-size: 28px; font-weight: 300; }
 .assist-name { font-size: 16px; font-weight: 500; }

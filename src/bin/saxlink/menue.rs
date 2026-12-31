@@ -5,6 +5,7 @@ use crate::paises;
 use crate::stil::{klasse, label, senkrecht, waagrecht};
 use echolink::directory::{Kind, Station};
 use gtk::prelude::*;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -21,6 +22,8 @@ pub enum Auswahl {
     Laender,
     Karte,
     Favoriten,
+    /// Eine der vier Gruppen in den Favoriten.
+    Gruppe(usize),
     Alarme,
     Logbuch,
     Runden,
@@ -111,6 +114,7 @@ const S_WELT: &str = "M9 2.500a6.500 6.500 0 1 0 0 13a6.500 6.500 0 1 0 0-13M2.7
 const S_FAHNE: &str = "M5 15.500v-13M5 3.500h8.500l-2 3 2 3H5";
 const S_KARTE: &str = "M2.500 5l4.300-1.800 4.400 1.800 4.300-1.800v9.800l-4.300 1.800-4.400-1.800L2.500 14.800zM6.800 3.200V13M11.200 5v9.800";
 const S_STERN: &str = "M9 2.700l1.900 4 4.400.5-3.200 3 .9 4.300L9 12.300l-4 2.200.9-4.300-3.200-3 4.400-.5z";
+pub const S_ORDNER: &str = "M2.700 4.700h4.300l1.500 1.800h6.800v7.700H2.700z";
 const S_GLOCKE: &str = "M4.500 12.500V8a4.500 4.500 0 0 1 9 0v4.500M3.200 12.500h11.600M7.600 15.200h2.800";
 const S_BUCH: &str = "M4 2.800h10v12.400H4zM6.700 6h4.600M6.700 9h4.600M6.700 12h2.600";
 const S_KALENDER: &str = "M3 4.200h12v11H3zM3 7.500h12M6 2.700v2.600M12 2.700v2.600";
@@ -152,6 +156,11 @@ pub struct Menue {
     kasten: gtk::Box,
     waehle: Rc<dyn Fn(Auswahl)>,
     schliesse: Rc<dyn Fn()>,
+    benenne: Rc<dyn Fn(usize, String)>,
+    /// Hierher lässt sich eine Station ziehen: Favoriten (None) und die Gruppen.
+    pub ziele: RefCell<Vec<(Option<usize>, gtk::Button)>>,
+    /// Gerade wird eine Gruppe umbenannt; so lange bleibt das Menü, wie es ist.
+    schreibt: Rc<Cell<bool>>,
 }
 
 pub struct Stand<'a> {
@@ -162,6 +171,8 @@ pub struct Stand<'a> {
     pub heimat: &'a str,
     pub laender: &'a [String],
     pub favoriten: usize,
+    /// Name und Anzahl der vier Gruppen.
+    pub gruppen: &'a [(String, usize)],
     pub alarme: usize,
     pub qsos: usize,
     pub runden: usize,
@@ -178,17 +189,29 @@ pub fn rund(zeichen: &str, hinweis: &str) -> gtk::Button {
     b
 }
 
-pub fn neu(waehle: impl Fn(Auswahl) + 'static, schliesse: impl Fn() + 'static) -> Menue {
+pub fn neu(waehle: impl Fn(Auswahl) + 'static, schliesse: impl Fn() + 'static, benenne: impl Fn(usize, String) + 'static) -> Menue {
     let kasten = senkrecht(14);
     crate::stil::rand(&kasten, 14, 10, 14);
     let raiz = gtk::ScrolledWindow::builder().child(&kasten).hscrollbar_policy(gtk::PolicyType::Never).build();
     raiz.add_css_class("menue");
     raiz.set_hexpand(false);
-    Menue { raiz, kasten, waehle: Rc::new(waehle), schliesse: Rc::new(schliesse) }
+    Menue {
+        raiz,
+        kasten,
+        waehle: Rc::new(waehle),
+        schliesse: Rc::new(schliesse),
+        benenne: Rc::new(benenne),
+        ziele: RefCell::default(),
+        schreibt: Rc::default(),
+    }
 }
 
 impl Menue {
     pub fn zeige(&self, s: &Stand) {
+        if self.schreibt.get() {
+            return;
+        }
+        self.ziele.borrow_mut().clear();
         while let Some(w) = self.kasten.first_child() {
             self.kasten.remove(&w);
         }
@@ -256,7 +279,43 @@ impl Menue {
             (S_BUCH, "Logbuch", s.qsos, Auswahl::Logbuch),
             (S_KALENDER, "Runden", s.runden, Auswahl::Runden),
         ] {
-            self.punkt(&g, &symbol(bild), name, Some(n), *s.auswahl == a, 0, a);
+            let fav = a == Auswahl::Favoriten;
+            let b = self.punkt(&g, &symbol(bild), name, Some(n), *s.auswahl == a, 0, a);
+            if fav {
+                self.ziele.borrow_mut().push((None, b));
+                self.gruppen(&g, s);
+            }
+        }
+    }
+
+    fn gruppen(&self, g: &gtk::Box, s: &Stand) {
+        for (i, (name, n)) in s.gruppen.iter().enumerate() {
+            let a = Auswahl::Gruppe(i);
+            let b = self.punkt(g, &symbol(S_ORDNER), name, Some(*n), *s.auswahl == a, 20, a);
+            klasse(&b, "blass", *n == 0 && *s.auswahl != Auswahl::Gruppe(i));
+            b.set_tooltip_text(Some("Stationen hierher ziehen. Doppelklick: umbenennen"));
+            self.ziele.borrow_mut().push((Some(i), b));
+        }
+    }
+
+    /// Doppelklick auf eine Gruppe: umbenennen. Das Menü wird beim ersten Klick neu gebaut, also zählt das Menü selbst
+    /// und nicht der Knopf.
+    pub fn doppelklick(&self, x: f64, y: f64) -> bool {
+        let p = gtk::graphene::Point::new(x as f32, y as f32);
+        let i = self.ziele.borrow().iter().find(|(g, b)| g.is_some() && b.is_mapped() && b.compute_bounds(&self.raiz).is_some_and(|r| r.contains_point(&p))).and_then(|(g, _)| *g);
+        if let Some(i) = i.filter(|_| !self.schreibt.get()) {
+            self.umbenennen(i);
+            return true;
+        }
+        false
+    }
+
+    /// Öffnet das Namensfeld der Gruppe, wie nach einem Doppelklick.
+    pub fn umbenennen(&self, i: usize) {
+        let b = self.ziele.borrow().iter().find(|(g, _)| *g == Some(i)).map(|(_, b)| b.clone());
+        if let Some(b) = b {
+            let name = b.child().and_then(|k| k.first_child()).and_then(|x| x.next_sibling()).and_downcast::<gtk::Label>().map(|l| l.text().to_string()).unwrap_or_default();
+            schreibe(&b, i, &name, self.schreibt.clone(), self.benenne.clone());
         }
     }
 
@@ -294,6 +353,45 @@ impl Menue {
         g.append(&b);
         b
     }
+}
+
+/// Setzt an die Stelle des Knopfes ein Feld für den Namen. Enter oder ein Klick daneben übernimmt, Esc nicht.
+fn schreibe(b: &gtk::Button, i: usize, name: &str, schreibt: Rc<Cell<bool>>, benenne: Rc<dyn Fn(usize, String)>) {
+    let Some(g) = b.parent().and_downcast::<gtk::Box>() else { return };
+    schreibt.set(true);
+    let e = gtk::Entry::new();
+    e.add_css_class("gruppenname");
+    e.set_text(name);
+    e.set_max_length(24);
+    e.set_width_chars(8);
+    g.insert_child_after(&e, Some(b));
+    b.set_visible(false);
+    let alt = name.to_string();
+    let fertig: Rc<dyn Fn(Option<String>)> = Rc::new(move |neu| {
+        // Enter nimmt dem Feld auch den Fokus: Es zählt nur das erste Mal
+        if schreibt.replace(false) {
+            let (benenne, name) = (benenne.clone(), neu.unwrap_or_else(|| alt.clone()));
+            gtk::glib::idle_add_local_once(move || benenne(i, name));
+        }
+    });
+    let f = fertig.clone();
+    e.connect_activate(move |e| f(Some(e.text().to_string())));
+    let esc = gtk::EventControllerKey::new();
+    esc.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let f = fertig.clone();
+    esc.connect_key_pressed(move |_, t, _, _| {
+        if t == gtk::gdk::Key::Escape {
+            f(None);
+            return gtk::glib::Propagation::Stop;
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    e.add_controller(esc);
+    let fokus = gtk::EventControllerFocus::new();
+    let e2 = e.downgrade();
+    fokus.connect_leave(move |_| fertig(e2.upgrade().map(|e| e.text().to_string())));
+    e.add_controller(fokus);
+    e.grab_focus();
 }
 
 fn arten_symbol(a: Option<Kind>) -> &'static str {
