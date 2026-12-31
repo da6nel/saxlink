@@ -75,8 +75,8 @@ Alle Dateien liegen bei der [neuesten Version](https://github.com/da6nel/saxlink
 | System | Datei | Voraussetzung |
 |---|---|---|
 | **Windows** | `…-Windows-Setup.exe` | Windows 10 oder 11, 64 Bit |
-| **Mac mit Apple-Chip** (M1 und neuer) | `…-Mac-Apple-Chip.dmg` | macOS 15 oder neuer |
-| **Mac mit Intel-Prozessor** | `…-Mac-Intel.dmg` | macOS 15 oder neuer |
+| **Mac mit Apple-Chip** (M1 und neuer) | `…-Mac-Apple-Chip.dmg` | macOS 12 oder neuer |
+| **Mac mit Intel-Prozessor** | `…-Mac-Intel.dmg` | macOS 12 oder neuer |
 | **Ubuntu, Mint, Debian** | `…-Linux-Ubuntu-Debian-Mint.deb` | Ubuntu 24.04, Mint 22, Debian 13 oder neuer, 64 Bit (x86) |
 | **andere Linux-Systeme** | `…-Linux.flatpak` | Flatpak, 64 Bit (x86) |
 

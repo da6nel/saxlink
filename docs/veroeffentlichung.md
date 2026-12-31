@@ -7,8 +7,8 @@
 | System | Datei |
 |---|---|
 | **Windows** 10 und 11 | [SAXLINK-@VERSION@-Windows-Setup.exe](https://github.com/da6nel/saxlink/releases/download/v@VERSION@/SAXLINK-@VERSION@-Windows-Setup.exe) |
-| **Mac mit Apple-Chip**, ab macOS 15 | [SAXLINK-@VERSION@-Mac-Apple-Chip.dmg](https://github.com/da6nel/saxlink/releases/download/v@VERSION@/SAXLINK-@VERSION@-Mac-Apple-Chip.dmg) |
-| **Mac mit Intel**, ab macOS 15 | [SAXLINK-@VERSION@-Mac-Intel.dmg](https://github.com/da6nel/saxlink/releases/download/v@VERSION@/SAXLINK-@VERSION@-Mac-Intel.dmg) |
+| **Mac mit Apple-Chip**, ab macOS 12 | [SAXLINK-@VERSION@-Mac-Apple-Chip.dmg](https://github.com/da6nel/saxlink/releases/download/v@VERSION@/SAXLINK-@VERSION@-Mac-Apple-Chip.dmg) |
+| **Mac mit Intel**, ab macOS 12 | [SAXLINK-@VERSION@-Mac-Intel.dmg](https://github.com/da6nel/saxlink/releases/download/v@VERSION@/SAXLINK-@VERSION@-Mac-Intel.dmg) |
 | **Ubuntu 24.04, Mint 22, Debian 13** oder neuer | [SAXLINK-@VERSION@-Linux-Ubuntu-Debian-Mint.deb](https://github.com/da6nel/saxlink/releases/download/v@VERSION@/SAXLINK-@VERSION@-Linux-Ubuntu-Debian-Mint.deb) |
 | **andere Linux-Systeme** | [SAXLINK-@VERSION@-Linux.flatpak](https://github.com/da6nel/saxlink/releases/download/v@VERSION@/SAXLINK-@VERSION@-Linux.flatpak) |
 
