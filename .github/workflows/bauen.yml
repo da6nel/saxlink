@@ -294,8 +294,9 @@ jobs:
             *-*) gh release delete "$T" --cleanup-tag --yes 2>/dev/null || true
                  gh release create "$T" --prerelease --target "$GITHUB_SHA" --title "SAXLINK $V (Test)" --notes "Testversion, noch nicht für alle gedacht." dateien/* ;;
             *)   if gh release view "$T" > /dev/null 2>&1; then
-                   # Nur nachreichen, was fehlt, und nur aus genau demselben Stand
-                   [ "$(git ls-remote origin "refs/tags/$T" | cut -f1)" = "$GITHUB_SHA" ] || { echo "$T gibt es schon, aus einem anderen Stand. Für Änderungen die Version in Cargo.toml erhöhen."; exit 1; }
+                   # Nur nachreichen, was fehlt, und nur, wenn das Programm selbst unverändert ist
+                   git fetch -q --depth 1 origin "refs/tags/$T:refs/tags/$T"
+                   git diff --quiet "$T" HEAD -- src data Cargo.toml Cargo.lock || { echo "Das Programm hat sich seit $T geändert. Bitte die Version in Cargo.toml erhöhen."; exit 1; }
                    mkdir da; gh release view "$T" --json assets --jq '.assets[].name' > da/namen
                    for f in dateien/SAXLINK-*; do grep -qxF "$(basename "$f")" da/namen || neu="$neu $f"; done
                    gh release download "$T" -D da -p '*Pruefsummen*'
