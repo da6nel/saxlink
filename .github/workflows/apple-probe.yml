@@ -1,0 +1,27 @@
+# Öffnet die Apple-Chip-Fassung eines Baulaufs auf einem echten Apple-Chip, sobald GitHub einen frei hat.
+# Auslösen: Nummer des Laufs unten eintragen und auf einen Zweig probe/apple… schieben.
+name: Apple-Chip-Probe
+on:
+  push:
+    branches: ['probe/apple**']
+permissions: { contents: read, actions: read }
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix: { rechner: [macos-14, macos-15, macos-26] }
+    runs-on: ${{ matrix.rechner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - env: { GH_TOKEN: '${{ github.token }}', LAUF: '0' }
+        run: |
+          uname -m; sw_vers
+          gh run download "$LAUF" -R "$GITHUB_REPOSITORY" -n SAXLINK-Test-Apple-Chip -D dmg
+          hdiutil attach -quiet dmg/*.dmg -mountpoint /tmp/abbild
+          cp -R /tmp/abbild/SAXLINK.app /Applications/
+          F=0; bash packaging/mac/bilder.sh /Applications/SAXLINK.app bilder || F=1
+          exit $F
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'apple-probe-${{ matrix.rechner }}', path: bilder/, retention-days: 5, if-no-files-found: warn }

@@ -188,15 +188,20 @@ pub struct Stand<'a> {
 /// Das Zeichen ist gezeichnet und keine Schrift: Nur so steht es auf jedem System genau in der Mitte.
 pub fn rund(zeichen: &'static str, hinweis: &str) -> gtk::Button {
     let b = gtk::Button::new();
-    let z = symbol(zeichen);
-    z.set_halign(gtk::Align::Center);
-    b.set_child(Some(&z));
+    setze_zeichen(&b, zeichen);
     b.add_css_class("rundknopf");
     b.set_focus_on_click(false);
     b.set_valign(gtk::Align::Center);
     b.set_halign(gtk::Align::Center);
     b.set_tooltip_text(Some(hinweis));
     b
+}
+
+/// Legt ein gezeichnetes Zeichen genau in die Mitte eines Knopfes.
+pub fn setze_zeichen(b: &gtk::Button, zeichen: &'static str) {
+    let z = symbol(zeichen);
+    z.set_halign(gtk::Align::Center);
+    b.set_child(Some(&z));
 }
 
 pub fn neu(

@@ -115,15 +115,10 @@ pub fn neu(demo: bool) -> Rc<Assist> {
     suchen.add_css_class("an");
     suchen.add_css_class("hoch");
     // das Kreuz liegt rechts im Feld, sobald etwas darin steht
-    let kreuz = gtk::Button::new();
-    kreuz.set_child(Some(&crate::menue::symbol_gross(crate::menue::S_KREUZ, 18)));
-    kreuz.add_css_class("rundknopf");
+    let kreuz = crate::menue::rund(crate::menue::S_KREUZ, "Feld und Ansicht leeren");
     kreuz.add_css_class("feld-leeren");
     kreuz.set_halign(gtk::Align::End);
-    kreuz.set_valign(gtk::Align::Center);
-    kreuz.set_focus_on_click(false);
     kreuz.set_visible(false);
-    kreuz.set_tooltip_text(Some("Feld und Ansicht leeren"));
     let feld = gtk::Overlay::new();
     feld.set_child(Some(&ruf));
     feld.add_overlay(&kreuz);

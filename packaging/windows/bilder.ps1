@@ -1,5 +1,5 @@
 # SaxLink für Windows: Bilder des Fensters mit Beispielstationen, um den Bau zu prüfen.
-param([Parameter(Mandatory)][string]$Programm, [Parameter(Mandatory)][string]$Ziel, [string[]]$Ansichten = @('bereit', 'x', 'favoriten', 'gruppe', 'umbenennen', 'belegen', 'belegen2', 'listezu', 'zu', 'zwoelf', 'oben', 'erstes', 'ohnemenue', 'frage', 'start1', 'start2', 'start3', 'start4', 'start5', 'laender', 'klang', 'nachrichten', 'details', 'karte', 'logbuch', 'runden', 'einstellungen:0', 'einstellungen:2', 'einstellungen:4', 'einstellungen:6', 'neu', 'ort3', 'besetzt', 'getrennt', 'trennen', 'cq'))
+param([Parameter(Mandatory)][string]$Programm, [Parameter(Mandatory)][string]$Ziel, [string[]]$Ansichten = @('bereit', 'x', 'favoriten', 'gruppe', 'umbenennen', 'belegen', 'belegen2', 'listezu', 'zu', 'zwoelf', 'oben', 'erstes', 'ohnemenue', 'frage', 'start1', 'start2', 'start3', 'start4', 'start5', 'laender', 'klang', 'nachrichten', 'details', 'karte', 'logbuch', 'runden', 'einstellungen:0', 'einstellungen:2', 'einstellungen:4', 'einstellungen:6', 'neu', 'ort3', 'ortzu', 'besetzt', 'getrennt', 'trennen', 'cq'))
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Ziel | Out-Null
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms

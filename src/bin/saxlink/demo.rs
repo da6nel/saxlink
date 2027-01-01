@@ -125,7 +125,11 @@ pub fn spur(sendet: bool) -> Vec<f32> {
         .collect()
 }
 
-pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
+pub fn starte(app: &Rc<App>, mut cfg: Config, ansicht: &str) {
+    cfg.assist.karte_zu |= ansicht == "ortzu";
+    if ansicht == "auto" {
+        cfg.assist.loggen = echolink::config::Loggen::Automatisch;
+    }
     let stationen = STATIONEN
         .iter()
         .enumerate()
@@ -153,7 +157,7 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
             q.seit = Instant::now().checked_sub(Duration::from_secs(255)).unwrap_or(q.seit);
         }
         let name = ansicht.to_uppercase();
-        if ansicht == "x" || ansicht == "ohnemenue" {
+        if ["x", "ohnemenue", "ortzu", "auto"].contains(&ansicht.as_str()) {
             app.assist.suche("DL2DEMO");
         }
         if let Some(r) = [("ort1", "DL5DEMO"), ("ort2", "OE1DEMO"), ("ort3", "JA1DEMO"), ("neu", "DL5DEMO")].into_iter().find(|(a, _)| *a == ansicht).map(|x| x.1) {

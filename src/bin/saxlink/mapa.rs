@@ -248,8 +248,9 @@ impl Botoes {
     }
 }
 
-fn botao(icone: &str, dica: &str) -> gtk::Button {
-    let b = gtk::Button::with_label(icone);
+fn botao(icone: &'static str, dica: &str) -> gtk::Button {
+    let b = gtk::Button::new();
+    crate::menue::setze_zeichen(&b, icone);
     b.set_tooltip_text(Some(dica));
     b
 }
@@ -296,9 +297,13 @@ pub fn novo(clique: impl Fn(&str) + 'static) -> Mapa {
         });
     }
     let botoes = Botoes {
-        mais: botao("+", t("map_zoom_in")),
-        menos: botao("−", t("map_zoom_out")),
-        tudo: botao("ALLES", t("map_zoom_all")),
+        mais: botao(crate::menue::S_PLUS, t("map_zoom_in")),
+        menos: botao(crate::menue::S_MINUS, t("map_zoom_out")),
+        tudo: {
+            let b = gtk::Button::with_label("ALLES");
+            b.set_tooltip_text(Some(t("map_zoom_all")));
+            b
+        },
     };
     botoes.acerta(1.0);
 

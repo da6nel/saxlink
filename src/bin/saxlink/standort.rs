@@ -249,7 +249,7 @@ impl Standort {
     pub fn klappe(&self, auf: bool) {
         self.ueber.set_visible(auf);
         self.wahl.kasten.set_visible(auf);
-        self.zu.set_label(if auf { "−" } else { "+" });
+        crate::menue::setze_zeichen(&self.zu, if auf { crate::menue::S_MINUS } else { crate::menue::S_PLUS });
         self.zu.set_tooltip_text(Some(if auf { "Karte ausblenden" } else { "Karte einblenden" }));
     }
 
