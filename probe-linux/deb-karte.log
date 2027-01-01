@@ -1,0 +1,111 @@
+
+(saxlink:7669): Gtk-WARNING **: 20:16:25.938: Locale not supported by C library.
+	Using the fallback 'C' locale.
+libEGL warning: DRI3 error: Could not get DRI3 device
+libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+dbus-daemon[7668]: [session uid=1001 pid=7668] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=1001 pid=7669 comm="saxlink --demo=karte" label="unconfined")
+dbus-daemon[7668]: [session uid=1001 pid=7668] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=1001 pid=7685 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[7668]: [session uid=1001 pid=7668] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.2' (uid=1001 pid=7691 comm="/usr/libexec/xdg-document-portal" label="unconfined")
+dbus-daemon[7668]: [session uid=1001 pid=7668] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[7668]: [session uid=1001 pid=7668] Successfully activated service 'org.freedesktop.portal.Documents'
+Ignoring invalid max threads value 4294967295 > max (100000).
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:25.986: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:25.986: The preferred method to match portal implementations to desktop environments is to use the portals.conf(5) configuration file
+dbus-daemon[7668]: [session uid=1001 pid=7668] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=1001 pid=7685 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(process:7707): Gtk-WARNING **: 20:16:25.992: Locale not supported by C library.
+	Using the fallback 'C' locale.
+
+(xdg-desktop-portal-gtk:7707): dbind-WARNING **: 20:16:25.996: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:25.999: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:26.000: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:26.000: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:26.000: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:26.000: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:26.000: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:26.000: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:7707): dconf-CRITICAL **: 20:16:26.003: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+dbus-daemon[7668]: [session uid=1001 pid=7668] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.006: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.006: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.006: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.006: No skeleton to export
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.006: Choosing gtk.portal for org.freedesktop.impl.portal.FileChooser as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.007: Choosing gtk.portal for org.freedesktop.impl.portal.AppChooser as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.007: Choosing gtk.portal for org.freedesktop.impl.portal.Print as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.008: Choosing gtk.portal for org.freedesktop.impl.portal.Notification as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.008: Choosing gtk.portal for org.freedesktop.impl.portal.Inhibit as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.008: Choosing gtk.portal for org.freedesktop.impl.portal.Access as a last-resort fallback
+[W][00455.963218] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00455.963255] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.010: Failed connect to PipeWire: Couldn't create PipeWire context
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.010: Choosing gtk.portal for org.freedesktop.impl.portal.Account as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.010: Choosing gtk.portal for org.freedesktop.impl.portal.Email as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:7685): xdg-desktop-portal-WARNING **: 20:16:26.011: Choosing gtk.portal for org.freedesktop.impl.portal.DynamicLauncher as a last-resort fallback
+dbus-daemon[7668]: [session uid=1001 pid=7668] Successfully activated service 'org.freedesktop.portal.Desktop'
+
+(saxlink:7669): Gtk-WARNING **: 20:16:26.041: Unable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.

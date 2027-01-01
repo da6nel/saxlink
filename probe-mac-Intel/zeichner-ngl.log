@@ -1,0 +1,6 @@
+
+(saxlink:20811): Gtk-WARNING **: 20:20:02.013: Use GtkSettings:gtk-interface-color-scheme instead
+
+(saxlink:20811): Gsk-WARNING **: 20:20:02.229: The new GL renderer has been renamed to gl. Try GSK_RENDERER=help
+Environment variable GSK_RENDERER=ngl set, trying GskGLRenderer
+Using renderer 'GskGLRenderer' for surface 'GdkMacosToplevelSurface'

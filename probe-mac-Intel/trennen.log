@@ -1,0 +1,4 @@
+
+(saxlink:20189): Gtk-WARNING **: 20:19:37.313: Use GtkSettings:gtk-interface-color-scheme instead
+
+(saxlink:20189): Gdk-WARNING **: 20:19:38.295: gdk_frame_timings_presented() called on skipped frame.

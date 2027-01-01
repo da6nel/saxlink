@@ -1,0 +1,6 @@
+
+(saxlink:20482): Gtk-WARNING **: 20:19:47.189: Use GtkSettings:gtk-interface-color-scheme instead
+Environment variable GSK_RENDERER=cairo set, trying GskCairoRenderer
+Using renderer 'GskCairoRenderer' for surface 'GdkMacosToplevelSurface'
+
+(saxlink:20482): Gdk-WARNING **: 20:19:48.130: gdk_frame_timings_presented() called on skipped frame.

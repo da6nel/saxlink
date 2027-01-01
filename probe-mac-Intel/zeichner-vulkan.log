@@ -1,0 +1,7 @@
+
+(saxlink:20856): Gtk-WARNING **: 20:20:09.390: Use GtkSettings:gtk-interface-color-scheme instead
+Environment variable GSK_RENDERER=vulkan set, trying GskVulkanRenderer
+
+(saxlink:20856): Gsk-WARNING **: 20:20:09.581: Failed to realize renderer 'GskVulkanRenderer' for surface 'GdkMacosToplevelSurface': Could not create a Vulkan instance: The requested version of Vulkan is not supported by the driver or is otherwise incompatible for implementation-specific reasons. (VK_ERROR_INCOMPATIBLE_DRIVER)
+Not using Vulkan: GdkMacosDisplay prefers OpenGL
+Using renderer 'GskGLRenderer' for surface 'GdkMacosToplevelSurface'
