@@ -5,7 +5,7 @@
 use crate::menue::{self, Auswahl};
 use crate::stil::{klasse, label, senkrecht, waagrecht};
 use crate::{App, objekt};
-use echolink::config::GRUPPEN;
+use echolink::config::GRUPPEN_MAX;
 use echolink::directory::Station;
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene};
@@ -106,10 +106,10 @@ impl App {
     }
 
     fn rang(&self, o: &glib::Object) -> (usize, usize) {
-        let ende = (GRUPPEN, usize::MAX);
+        let ende = (GRUPPEN_MAX, usize::MAX);
         let (Some(st), Ok(z)) = (objekt::<Station>(o), self.z.try_borrow()) else { return ende };
         let Some(c) = z.sitzung.as_ref().map(|s| &s.cfg) else { return ende };
-        (c.gruppe_von(&st.callsign).unwrap_or(GRUPPEN), c.favorites.iter().position(|f| f.eq_ignore_ascii_case(&st.callsign)).unwrap_or(usize::MAX))
+        (c.gruppe_von(&st.callsign).unwrap_or(GRUPPEN_MAX), c.favorites.iter().position(|f| f.eq_ignore_ascii_case(&st.callsign)).unwrap_or(usize::MAX))
     }
 
     /// In den Favoriten gilt die eigene Reihenfolge, bei allen zusammen mit einer Überschrift je Gruppe.
@@ -144,7 +144,11 @@ impl App {
 
     pub fn benenne_gruppe(self: &Rc<Self>, i: usize, name: &str) {
         self.aendere_gruppen(|c| c.benenne_gruppe(i, name));
-        // Das Namensfeld ist weg, und GTK gibt den Fokus gleich dem nächsten Knopf: den nimmt die Eingabetaste sonst
+        self.fokus_weg();
+    }
+
+    /// Ist ein Feld oder ein kleines Menü weg, gibt GTK den Fokus dem nächsten Knopf, und die Eingabetaste löst ihn aus.
+    fn fokus_weg(&self) {
         let f = self.fenster.downgrade();
         glib::timeout_add_local_once(std::time::Duration::from_millis(80), move || {
             use gtk::prelude::GtkWindowExt;
@@ -154,23 +158,143 @@ impl App {
         });
     }
 
-    /// Klick auf den Stern eines Favoriten: in welche Gruppe?
-    pub fn sternmenue(self: &Rc<Self>, stern: &gtk::Button, ruf: &str) {
-        let Some(ort) = stern.compute_bounds(&self.ganz) else { return };
-        let (namen, hier) = {
+    /// "+ Neue Gruppe" im Menü: anlegen, öffnen und gleich benennen.
+    pub fn neue_gruppe(self: &Rc<Self>) {
+        let neu = std::cell::Cell::new(None);
+        self.merke(|c| neu.set(c.neue_gruppe()));
+        if let Some(i) = self.z.borrow().sitzung.as_ref().map(|s| s.cfg.gruppenzahl() - 1).filter(|_| neu.get().is_some()) {
+            let a = Rc::downgrade(self);
+            glib::idle_add_local_once(move || {
+                if let Some(a) = a.upgrade() {
+                    a.waehle(Auswahl::Gruppe(i));
+                    a.menue.umbenennen(i);
+                }
+            });
+        }
+    }
+
+    /// Löscht eine Gruppe; liegen Stationen darin, fragt es vorher.
+    pub fn loesche_gruppe(self: &Rc<Self>, i: usize) {
+        let (name, n) = {
             let z = self.z.borrow();
             let Some(s) = z.sitzung.as_ref() else { return };
-            ((0..GRUPPEN).map(|i| s.cfg.gruppenname(i)).collect::<Vec<_>>(), s.cfg.gruppe_von(ruf))
+            (s.cfg.gruppenname(i), s.cfg.gruppen.get(i).map_or(0, |g| g.rufe.len()))
         };
+        let a = Rc::downgrade(self);
+        let weg = move || {
+            let Some(a) = a.upgrade() else { return };
+            a.merke(|c| c.loesche_gruppe(i));
+            let neu = match &a.z.borrow().auswahl {
+                Auswahl::Gruppe(j) if *j == i => Auswahl::Favoriten,
+                Auswahl::Gruppe(j) if *j > i => Auswahl::Gruppe(j - 1),
+                x => x.clone(),
+            };
+            if neu != a.z.borrow().auswahl {
+                a.waehle(neu);
+            }
+            a.fuelle_liste();
+            a.ordne_liste();
+        };
+        if n == 0 {
+            return weg();
+        }
+        let inhalt = if n == 1 { "Die Station darin bleibt ein Favorit und steht danach unter OHNE GRUPPE.".to_string() } else { format!("Die {n} Stationen darin bleiben Favoriten und stehen danach unter OHNE GRUPPE.") };
+        crate::rueckfrage(&self.fenster, "GRUPPE LÖSCHEN?", &name, &inhalt, "LÖSCHEN", weg);
+    }
+
+    /// Ein kleines Menü an einem Knopf, mit allem am Fenster: Liste und Menü bauen sich immer wieder neu.
+    fn aufklapper(self: &Rc<Self>, an: &gtk::Button, rechts: bool) -> Option<(gtk::Popover, gtk::Box)> {
+        let ort = an.compute_bounds(&self.ganz)?;
         let p = gtk::Popover::new();
         p.add_css_class("sternmenue");
         p.set_has_arrow(false);
-        // am Fenster und nicht an der Zeile: Die Liste baut ihre Zeilen immer wieder neu
         p.set_parent(&self.ganz);
         p.set_position(gtk::PositionType::Bottom);
-        p.set_halign(gtk::Align::End);
-        p.set_pointing_to(Some(&gdk::Rectangle::new(ort.x() as i32, ort.y() as i32, ort.width() as i32, ort.height() as i32)));
+        p.set_halign(if rechts { gtk::Align::End } else { gtk::Align::Start });
+        let links = if rechts { 0 } else { 60 };
+        p.set_pointing_to(Some(&gdk::Rectangle::new(ort.x() as i32 + links, ort.y() as i32, ort.width() as i32 - links, ort.height() as i32)));
         let m = senkrecht(0);
+        p.set_child(Some(&m));
+        let a = Rc::downgrade(self);
+        p.connect_closed(move |p| {
+            let (p, a) = (p.clone(), a.clone());
+            glib::idle_add_local_once(move || {
+                p.unparent();
+                a.upgrade().inspect(|a| a.fokus_weg());
+            });
+        });
+        Some((p, m))
+    }
+
+    /// Rechtsklick auf eine Gruppe im Menü.
+    pub fn gruppenmenue(self: &Rc<Self>, i: usize, an: &gtk::Button) {
+        let Some((p, m)) = self.aufklapper(an, false) else { return };
+        m.set_width_request(170);
+        for (t, loeschen) in [("Umbenennen", false), ("Gruppe löschen", true)] {
+            let b = gtk::Button::new();
+            b.set_child(Some(&label(t, &[])));
+            klasse(&b, "entfernen", loeschen);
+            let (a, p) = (Rc::downgrade(self), p.downgrade());
+            b.connect_clicked(move |_| {
+                p.upgrade().inspect(|p| p.popdown());
+                let a = a.clone();
+                // erst wenn das Menü zu ist, sonst nimmt es dem Namensfeld den Fokus
+                glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+                    if let Some(a) = a.upgrade() {
+                        if loeschen { a.loesche_gruppe(i) } else { a.menue.umbenennen(i) }
+                    }
+                });
+            });
+            m.append(&b);
+        }
+        p.popup();
+    }
+
+    /// Stift neben der Überschrift: Der Name wird dort zum Feld.
+    pub fn benenne_oben(&self) {
+        let Auswahl::Gruppe(i) = self.z.borrow().auswahl else { return };
+        let Some(name) = self.z.borrow().sitzung.as_ref().map(|s| s.cfg.gruppenname(i)) else { return };
+        self.titel_feld.set_text(&name);
+        self.titel_gruppe.set(Some(i));
+        self.titel.set_visible(false);
+        self.b_stift.set_visible(false);
+        self.titel_feld.set_visible(true);
+        self.titel_feld.grab_focus();
+    }
+
+    pub fn benannt_oben(self: &Rc<Self>, neu: Option<String>) {
+        let Some(i) = self.titel_gruppe.take() else { return };
+        self.titel_feld.set_visible(false);
+        self.titel.set_visible(true);
+        self.b_stift.set_visible(true);
+        if let Some(n) = neu {
+            let a = Rc::downgrade(self);
+            glib::idle_add_local_once(move || {
+                if let Some(a) = a.upgrade() {
+                    a.benenne_gruppe(i, &n);
+                }
+            });
+        }
+    }
+
+    /// Ein Klick neben ein offenes Namensfeld übernimmt den Namen. Die meisten Knöpfe nehmen dem Feld den Fokus nicht selbst.
+    pub fn klick_daneben(&self, x: f64, y: f64) {
+        use gtk::prelude::GtkWindowExt;
+        let feld = |w: Option<gtk::Widget>| hinauf(w, |w| w.has_css_class("namensfeld"));
+        let Some(f) = feld(GtkWindowExt::focus(&self.fenster)) else { return };
+        if feld(self.fenster.pick(x, y, gtk::PickFlags::DEFAULT)).is_none_or(|g| g != f) {
+            GtkWindowExt::set_focus(&self.fenster, None::<&gtk::Widget>);
+        }
+    }
+
+    /// Klick auf den Stern eines Favoriten: in welche Gruppe?
+    pub fn sternmenue(self: &Rc<Self>, stern: &gtk::Button, ruf: &str) {
+        let (namen, hier) = {
+            let z = self.z.borrow();
+            let Some(s) = z.sitzung.as_ref() else { return };
+            ((0..s.cfg.gruppenzahl()).map(|i| s.cfg.gruppenname(i)).collect::<Vec<_>>(), s.cfg.gruppe_von(ruf))
+        };
+        let Some((p, m)) = self.aufklapper(stern, true) else { return };
         m.set_width_request(200);
         for (i, name) in namen.iter().enumerate() {
             let k = waagrecht(9);
@@ -206,11 +330,6 @@ impl App {
             }
         });
         m.append(&b);
-        p.set_child(Some(&m));
-        p.connect_closed(|p| {
-            let p = p.clone();
-            glib::idle_add_local_once(move || p.unparent());
-        });
         p.popup();
     }
 

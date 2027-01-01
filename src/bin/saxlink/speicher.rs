@@ -11,7 +11,7 @@ use gtk::{gdk, glib, pango};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-const S_STIFT: &str = "M3.2 14.8l.8-3.300 8.100-8.100a1.500 1.500 0 0 1 2.100 0l.4.400a1.500 1.500 0 0 1 0 2.100L6.500 14zM10.800 4.700l2.500 2.500";
+pub const S_STIFT: &str = "M3.2 14.8l.8-3.300 8.100-8.100a1.500 1.500 0 0 1 2.100 0l.4.400a1.500 1.500 0 0 1 0 2.100L6.500 14zM10.800 4.700l2.500 2.500";
 /// Volle Breite einer Taste und die schmalste.
 const BREIT: i32 = 138;
 const SCHMAL: i32 = 80;

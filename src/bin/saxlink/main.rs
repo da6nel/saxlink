@@ -150,6 +150,10 @@ struct App {
     titel: gtk::Label,
     untertitel: gtk::Label,
     b_land: gtk::Button,
+    /// Der Stift neben dem Namen einer Gruppe und das Feld, das er öffnet.
+    b_stift: gtk::Button,
+    titel_feld: gtk::Entry,
+    titel_gruppe: Cell<Option<usize>>,
     suche: gtk::SearchEntry,
     b_frei: gtk::ToggleButton,
     listen: gtk::Stack,
@@ -395,6 +399,11 @@ fn dialog(fenster: &gtk::ApplicationWindow, titel: &str, inhalt: &str) {
 
 /// Eine kurze Rückfrage; `ja` läuft nur nach dem rechten Knopf.
 fn rueckfrage(fenster: &gtk::ApplicationWindow, frage: &str, gross: &str, inhalt: &str, knopf: &str, ja: impl Fn() + 'static) {
+    rueckfrage_mit(fenster, frage, gross, inhalt, vec![(knopf, Box::new(ja))], || {});
+}
+
+/// Rückfrage mit ABBRECHEN und einem oder mehreren Knöpfen; der letzte ist die Vorgabe. `nein` gilt auch für Esc und Schließen.
+fn rueckfrage_mit(fenster: &gtk::ApplicationWindow, frage: &str, gross: &str, inhalt: &str, knoepfe: Vec<(&str, Box<dyn Fn()>)>, nein: impl Fn() + 'static) {
     let w = gtk::Window::builder().title("SAXLINK").transient_for(fenster).modal(true).resizable(false).default_width(420).build();
     w.add_css_class("frage");
     let leer = waagrecht(0);
@@ -403,7 +412,10 @@ fn rueckfrage(fenster: &gtk::ApplicationWindow, frage: &str, gross: &str, inhalt
     let k = senkrecht(4);
     rand(&k, 24, 26, 22);
     k.append(&label(frage, &["ueberschrift"]));
-    k.append(&label(gross, &["mono", "frage-ruf"]));
+    let g = label(gross, &["mono", "frage-ruf"]);
+    g.set_ellipsize(pango::EllipsizeMode::End);
+    g.set_max_width_chars(18);
+    k.append(&g);
     let l = label(inhalt, &["warnung"]);
     l.set_wrap(true);
     l.set_max_width_chars(44);
@@ -411,16 +423,16 @@ fn rueckfrage(fenster: &gtk::ApplicationWindow, frage: &str, gross: &str, inhalt
     let u = waagrecht(10);
     u.set_margin_top(18);
     u.set_homogeneous(true);
-    let nein = gtk::Button::with_label("ABBRECHEN");
-    let b = gtk::Button::with_label(knopf);
-    b.add_css_class("an");
-    for x in [&nein, &b] {
-        x.add_css_class("hoch");
-        u.append(x);
-    }
     k.append(&u);
     w.set_child(Some(&k));
-    w.set_default_widget(Some(&b));
+    let gewaehlt = Rc::new(Cell::new(false));
+    let g = gewaehlt.clone();
+    w.connect_close_request(move |_| {
+        if !g.replace(true) {
+            nein();
+        }
+        glib::Propagation::Proceed
+    });
     let zu = |w: &gtk::Window| {
         let w = w.downgrade();
         move || {
@@ -429,13 +441,26 @@ fn rueckfrage(fenster: &gtk::ApplicationWindow, frage: &str, gross: &str, inhalt
             }
         }
     };
+    let b = gtk::Button::with_label("ABBRECHEN");
+    b.add_css_class("hoch");
     let z = zu(&w);
-    nein.connect_clicked(move |_| z());
-    let z = zu(&w);
-    b.connect_clicked(move |_| {
-        z();
-        ja();
-    });
+    b.connect_clicked(move |_| z());
+    u.append(&b);
+    let mut letzter = b;
+    for (t, tu) in knoepfe {
+        let b = gtk::Button::with_label(t);
+        b.add_css_class("hoch");
+        let (z, g) = (zu(&w), gewaehlt.clone());
+        b.connect_clicked(move |_| {
+            g.set(true);
+            z();
+            tu();
+        });
+        u.append(&b);
+        letzter = b;
+    }
+    letzter.add_css_class("an");
+    w.set_default_widget(Some(&letzter));
     let esc = gtk::EventControllerKey::new();
     let z = zu(&w);
     esc.connect_key_pressed(move |_, t, _, _| {
@@ -447,7 +472,7 @@ fn rueckfrage(fenster: &gtk::ApplicationWindow, frage: &str, gross: &str, inhalt
     });
     w.add_controller(esc);
     w.present();
-    b.grab_focus();
+    letzter.grab_focus();
 }
 
 fn sichere_klang(z: &Zustand) {
@@ -1128,6 +1153,7 @@ impl App {
             Auswahl::Stationen(Ort::Land(l), _) if *l != heimat => Some(l),
             _ => None,
         };
+        self.b_stift.set_visible(matches!(z.auswahl, Auswahl::Gruppe(_)) && self.titel_gruppe.get().is_none());
         self.b_land.set_visible(land.is_some());
         self.b_land.set_label(if land.is_some_and(|l| s.cfg.menue.laender.contains(l)) { "AUS DEM MENÜ" } else { "INS MENÜ" });
         self.b_frei.set_visible(z.auswahl != Auswahl::Laender);
@@ -1144,7 +1170,7 @@ impl App {
             heimat: &heimat,
             laender: &laender,
             favoriten: s.cfg.favorites.len(),
-            gruppen: &(0..config::GRUPPEN).map(|i| (s.cfg.gruppenname(i), s.cfg.gruppen.get(i).map_or(0, |g| g.rufe.len()))).collect::<Vec<_>>(),
+            gruppen: &(0..s.cfg.gruppenzahl()).map(|i| (s.cfg.gruppenname(i), s.cfg.gruppen.get(i).map_or(0, |g| g.rufe.len()))).collect::<Vec<_>>(),
             alarme: s.cfg.alarmes.len(),
             qsos: self.assist.anzahl(),
             runden: s.cfg.agenda.len(),
@@ -2182,7 +2208,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
 
         let raiz = waagrecht(0);
         // ── Ganz links: das Menü
-        let menue = menue::neu(ruf!(|a, x: Auswahl| a.waehle(x)), ruf!(|a| a.menue_umschalten()), ruf!(|a, i: usize, n: String| a.benenne_gruppe(i, &n)));
+        let menue = menue::neu(ruf!(|a, x: Auswahl| a.waehle(x)), ruf!(|a| a.menue_umschalten()), ruf!(|a, i: usize, n: String| a.benenne_gruppe(i, &n)), ruf!(|a| a.neue_gruppe()), ruf!(|a, i: usize, b: gtk::Button| a.gruppenmenue(i, &b)));
         let doppelt = gtk::EventControllerLegacy::new();
         doppelt.set_propagation_phase(gtk::PropagationPhase::Capture);
         let (w, letzter) = (schwach.clone(), Cell::new(None::<(Instant, (f64, f64))>));
@@ -2200,13 +2226,25 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
             glib::Propagation::Proceed
         });
         menue.raiz.add_controller(doppelt);
+        let daneben = gtk::EventControllerLegacy::new();
+        daneben.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let w = schwach.clone();
+        daneben.connect_event(move |_, e| {
+            // beim Loslassen: Der Klick selbst soll noch ankommen
+            if let (true, Some((x, y)), Some(a)) = (e.event_type() == gdk::EventType::ButtonRelease, e.position(), w.upgrade()) {
+                let (dx, dy) = a.fenster.surface_transform();
+                a.klick_daneben(x - dx, y - dy);
+            }
+            glib::Propagation::Proceed
+        });
+        fenster.add_controller(daneben);
         menue.raiz.set_width_request(if schmal { 200 } else { 224 });
         raiz.append(&menue.raiz);
         let menue_zu = senkrecht(0);
         menue_zu.add_css_class("menue");
         menue_zu.set_visible(false);
-        let b = menue::rund("+", "Menü einblenden");
-        rand(&b, 14, 8, 0);
+        let b = menue::rund(menue::S_PLUS, "Menü einblenden");
+        rand(&b, 16, 8, 0);
         b.connect_clicked(ruf!(|a, _| a.menue_umschalten()));
         menue_zu.append(&b);
         raiz.append(&menue_zu);
@@ -2214,8 +2252,8 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         liste_zu.add_css_class("leiste");
         liste_zu.add_css_class("links");
         liste_zu.set_visible(false);
-        let b = menue::rund("+", "Stationen einblenden");
-        rand(&b, 19, 10, 0);
+        let b = menue::rund(menue::S_PLUS, "Stationen einblenden");
+        rand(&b, 16, 10, 0);
         b.connect_clicked(ruf!(|a, _| a.liste_umschalten()));
         liste_zu.append(&b);
 
@@ -2238,10 +2276,31 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         t.set_hexpand(true);
         let titel = label("", &["auswahl-titel"]);
         let untertitel = label("", &["hinweis"]);
+        let z = waagrecht(5);
+        let b_stift = gtk::Button::new();
+        b_stift.set_child(Some(&menue::symbol_gross(speicher::S_STIFT, 14)));
+        b_stift.add_css_class("titel-stift");
+        b_stift.set_valign(gtk::Align::Center);
+        b_stift.set_focus_on_click(false);
+        b_stift.set_tooltip_text(Some("Gruppe umbenennen"));
+        b_stift.set_visible(false);
+        b_stift.connect_clicked(ruf!(|a, _| a.benenne_oben()));
+        let titel_feld = gtk::Entry::new();
+        titel_feld.add_css_class("titel-feld");
+        titel_feld.add_css_class("namensfeld");
+        titel_feld.set_max_length(24);
+        titel_feld.set_width_chars(8);
+        titel_feld.set_hexpand(true);
+        titel_feld.set_visible(false);
+        menue::namensfeld(&titel_feld, ruf!(|a, n: Option<String>| a.benannt_oben(n)));
         for l in [&titel, &untertitel] {
             l.set_wrap(true);
-            t.append(l);
         }
+        z.append(&titel);
+        z.append(&b_stift);
+        z.append(&titel_feld);
+        t.append(&z);
+        t.append(&untertitel);
         let b_land = knopf("INS MENÜ");
         b_land.set_valign(gtk::Align::Start);
         b_land.set_tooltip_text(Some("Dieses Land dauerhaft unter REGION zeigen"));
@@ -2249,9 +2308,8 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
         b_land.connect_clicked(ruf!(|a, _| a.land_merken()));
         k.append(&t);
         k.append(&b_land);
-        let b = menue::rund("−", "Stationen ausblenden");
+        let b = menue::rund(menue::S_MINUS, "Stationen ausblenden");
         b.set_valign(gtk::Align::Start);
-        b.set_margin_top(3);
         b.connect_clicked(ruf!(|a, _| a.liste_umschalten()));
         k.append(&b);
         sp.append(&k);
@@ -2719,7 +2777,7 @@ fn baue(gapp: &gtk::Application, ansicht: Option<String>) -> Rc<App> {
 
         App {
             schmal, schirm: breite.0, fenster, netz, netz_text, frei, b_netz, rufzeichen, menue_zu, liste_zu, speicher, ganz, zug: Default::default(), b_leiste, menue, stapel, mitte, leiste, leiste_stapel, leiste_wahl,
-            titel, untertitel, b_land, suche, b_frei, listen, laender, liste, sieb, gesiebt, sortiert, lv: lv_liste, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
+            titel, untertitel, b_land, b_stift, titel_feld, titel_gruppe: Cell::new(None), suche, b_frei, listen, laender, liste, sieb, gesiebt, sortiert, lv: lv_liste, leer, b_cq, lage, gross, ort, welle, taste, taste_text,
             taste_hinweis, k_rasten, k_aufnahme, k_trennen, t_aufnahme, t_trennen, hinweis, roger, karte, log_liste, log_leer, runden,
             assist, dabei, chat, chat_rolle, chat_feld, spektrum, werte, laut, laut_text, laut_symbol, b_laut, b_neu, dunkel,
             neu: RefCell::new(None),

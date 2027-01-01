@@ -44,6 +44,12 @@ pub struct Assist {
     pub raiz: gtk::Box,
     ruf: gtk::Entry,
     vorschlaege: gtk::FlowBox,
+    /// Steht da, wenn es niemanden vorzuschlagen gibt, und die Überschrift davor.
+    niemand: gtk::Label,
+    l_station: gtk::Label,
+    kreuz: gtk::Button,
+    /// Name und QTH, wie SAXLINK sie eingetragen hat.
+    vorgabe: RefCell<[String; 2]>,
     meldung: gtk::Label,
     karte: gtk::Box,
     foto: gtk::Picture,
@@ -108,16 +114,32 @@ pub fn neu(demo: bool) -> Rc<Assist> {
     let suchen = gtk::Button::with_label("SUCHEN");
     suchen.add_css_class("an");
     suchen.add_css_class("hoch");
-    k.append(&ruf);
+    // das Kreuz liegt rechts im Feld, sobald etwas darin steht
+    let kreuz = gtk::Button::new();
+    kreuz.set_child(Some(&crate::menue::symbol_gross(crate::menue::S_KREUZ, 18)));
+    kreuz.add_css_class("rundknopf");
+    kreuz.add_css_class("feld-leeren");
+    kreuz.set_halign(gtk::Align::End);
+    kreuz.set_valign(gtk::Align::Center);
+    kreuz.set_focus_on_click(false);
+    kreuz.set_visible(false);
+    kreuz.set_tooltip_text(Some("Feld und Ansicht leeren"));
+    let feld = gtk::Overlay::new();
+    feld.set_child(Some(&ruf));
+    feld.add_overlay(&kreuz);
+    k.append(&feld);
     k.append(&suchen);
     raiz.append(&k);
 
     let k = waagrecht(10);
     let l = label("AUF DER STATION", &["ueberschrift"]);
-    l.set_valign(gtk::Align::Start);
-    l.set_margin_top(8);
+    let l_station = l.clone();
+    let niemand = label("niemand", &["leise"]);
+    niemand.set_valign(gtk::Align::BaselineFill);
+    k.set_size_request(-1, 30);
     let vorschlaege = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(6).row_spacing(6).max_children_per_line(4).min_children_per_line(1).hexpand(true).build();
     k.append(&l);
+    k.append(&niemand);
     k.append(&vorschlaege);
     raiz.append(&k);
     let meldung = label("", &["klein", "leise"]);
@@ -261,7 +283,7 @@ pub fn neu(demo: bool) -> Rc<Assist> {
     raiz.append(&leer);
 
     let a = Rc::new(Assist {
-        raiz, ruf, vorschlaege, meldung, karte, foto, k_ruf, k_name, k_ort, marke, werte, frueher, formular, beginn, felder, notiz, hoch, knopf,
+        raiz, ruf, vorschlaege, niemand, l_station, kreuz, vorgabe: Default::default(), meldung, karte, foto, k_ruf, k_name, k_ort, marke, werte, frueher, formular, beginn, felder, notiz, hoch, knopf,
         stand, standort, leer, letzte, z: RefCell::new(Zustand { demo, ..Default::default() }), geaendert: Cell::new(true),
     });
     {
@@ -270,6 +292,9 @@ pub fn neu(demo: bool) -> Rc<Assist> {
             move || {
                 if let Some(a) = w.upgrade() {
                     let t = a.ruf.text().to_string();
+                    if sauber(&t).is_empty() && a.z.borrow().aktuell.is_some() {
+                        return a.leere_wunsch();
+                    }
                     a.suche(&t);
                     // danach soll die Leertaste wieder senden
                     a.gib_frei();
@@ -279,7 +304,26 @@ pub fn neu(demo: bool) -> Rc<Assist> {
         let l2 = los.clone();
         a.ruf.connect_activate(move |_| l2());
         suchen.connect_clicked(move |_| los());
-        a.ruf.connect_changed(|e| {
+        let w = Rc::downgrade(&a);
+        a.kreuz.connect_clicked(move |_| {
+            if let Some(a) = w.upgrade() {
+                a.leere_wunsch();
+            }
+        });
+        let w = Rc::downgrade(&a);
+        a.ruf.connect_changed(move |e| {
+            if let Some(a) = w.upgrade() {
+                a.kreuz.set_visible(!e.text().is_empty());
+            }
+            if e.text().is_empty() {
+                // Wer ein Rufzeichen überschreibt, leert das Feld nur für einen Augenblick
+                let w = w.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(a) = w.upgrade().filter(|a| a.ruf.text().is_empty() && a.z.borrow().aktuell.is_some()) {
+                        a.leere_wunsch();
+                    }
+                });
+            }
             let gross = e.text().to_uppercase();
             if e.text() != gross {
                 // erst nach dem Tippen, das Feld ist gerade beschäftigt
@@ -392,6 +436,51 @@ impl Assist {
         r
     }
 
+    /// Steht im Formular etwas, das SAXLINK nicht selbst eingetragen hat?
+    fn etwas_eingetragen(&self) -> bool {
+        let v = self.vorgabe.borrow();
+        let t = |e: &gtk::Entry| e.text().trim().to_string();
+        !t(&self.notiz).is_empty() || t(&self.felder[0]) != "59" || t(&self.felder[1]) != "59" || t(&self.felder[2]) != v[0].trim() || t(&self.felder[3]) != v[1].trim()
+    }
+
+    /// Kreuz im Feld oder das Rufzeichen von Hand gelöscht: Ansicht leeren. Ginge dabei ein QSO verloren, fragt es vorher.
+    pub fn leere_wunsch(self: &Rc<Self>) {
+        let offen = {
+            let z = self.z.borrow();
+            z.aktuell.as_ref().filter(|a| !a.gesichert && z.cfg.loggen != Loggen::Aus).map(|a| (a.ruf.clone(), z.cfg.loggen == Loggen::Automatisch && !a.ueber.is_empty() && echolink::session::parece_indicativo(&a.ruf)))
+        };
+        let Some((ruf, fenster)) = offen.filter(|(_, auto)| *auto || self.etwas_eingetragen()).map(|(r, _)| r).zip(self.raiz.root().and_downcast::<gtk::ApplicationWindow>()) else {
+            return self.leere_alles();
+        };
+        let (a, b, c, r, r2) = (Rc::downgrade(self), Rc::downgrade(self), Rc::downgrade(self), ruf.clone(), ruf.clone());
+        crate::rueckfrage_mit(
+            &fenster,
+            "QSO NOCH NICHT GELOGGT",
+            &ruf,
+            "Soll das QSO ins Logbuch, bevor das Feld geleert wird?",
+            vec![
+                ("VERWERFEN", Box::new(move || {
+                    a.upgrade().inspect(|a| a.leere_alles());
+                })),
+                ("LOGGEN", Box::new(move || {
+                    let Some(a) = b.upgrade() else { return };
+                    a.logge();
+                    // ließ es sich nicht speichern, bleibt alles stehen
+                    if a.z.borrow().aktuell.as_ref().is_some_and(|x| x.gesichert) { a.leere_alles() } else { a.ruf.set_text(&r) }
+                })),
+            ],
+            move || {
+                c.upgrade().inspect(|c| c.ruf.set_text(&r2));
+            },
+        );
+    }
+
+    fn leere_alles(&self) {
+        self.z.borrow_mut().aktuell = None;
+        self.suche("");
+        self.ruf.grab_focus();
+    }
+
     pub fn suche(&self, eingabe: &str) {
         let ruf = sauber(eingabe);
         self.logge_automatisch();
@@ -416,6 +505,7 @@ impl Assist {
             let alt = z.qsos.iter().find(|q| q.ruf == ruf);
             self.felder[2].set_text(alt.map_or("", |q| &q.name));
             self.felder[3].set_text(alt.map_or("", |q| &q.qth));
+            *self.vorgabe.borrow_mut() = [self.felder[2].text().into(), self.felder[3].text().into()];
             self.notiz.set_text("");
             self.sage(&self.stand, "");
             self.sage(&self.meldung, "");
@@ -454,9 +544,10 @@ impl Assist {
     fn info_in_felder(&self) {
         let z = self.z.borrow();
         if let Some(i) = z.aktuell.as_ref().and_then(|a| a.info.as_ref()) {
-            for (e, t) in [(&self.felder[2], &i.vorname), (&self.felder[3], &i.qth)] {
+            for (n, (e, t)) in [(&self.felder[2], &i.vorname), (&self.felder[3], &i.qth)].into_iter().enumerate() {
                 if e.text().is_empty() {
                     e.set_text(t);
+                    self.vorgabe.borrow_mut()[n] = t.to_string();
                 }
             }
         }
@@ -634,11 +725,13 @@ impl Assist {
             self.vorschlaege.insert(&b, -1);
             schon.push(r);
         }
-        if schon.is_empty() {
-            let l = label(if z.verbunden.is_some() { "keine Angaben" } else { "niemand" }, &["leise"]);
-            l.set_margin_top(6);
-            self.vorschlaege.insert(&l, -1);
-        }
+        // Steht nur Text daneben, teilen sich beide die Schriftlinie; neben Knöpfen zählt die erste Reihe
+        let leer = schon.is_empty();
+        text(&self.niemand, if z.verbunden.is_some() { "keine Angaben" } else { "niemand" });
+        self.niemand.set_visible(leer);
+        self.vorschlaege.set_visible(!leer);
+        self.l_station.set_valign(if leer { gtk::Align::BaselineFill } else { gtk::Align::Start });
+        self.l_station.set_margin_top(if leer { 0 } else { 8 });
     }
 
     fn zeige(&self) {

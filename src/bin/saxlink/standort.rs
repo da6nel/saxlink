@@ -144,7 +144,7 @@ pub fn neu(geklappt: impl Fn(bool) + 'static) -> Rc<Standort> {
     ueber.set_child(Some(&flaeche));
     ueber.add_overlay(&schilder);
     ueber.set_overflow(gtk::Overflow::Hidden);
-    let zu = crate::menue::rund("−", "Karte ausblenden");
+    let zu = crate::menue::rund(crate::menue::S_MINUS, "Karte ausblenden");
 
     let s = Rc::new_cyclic(|schwach: &std::rc::Weak<Standort>| {
         let w = schwach.clone();

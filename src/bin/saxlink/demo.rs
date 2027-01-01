@@ -188,6 +188,13 @@ pub fn starte(app: &Rc<App>, cfg: Config, ansicht: &str) {
             if ansicht == "umbenennen" {
                 app.menue.umbenennen(2);
             }
+        } else if ansicht == "zwoelf" {
+            app.waehle(Auswahl::Gruppe(1));
+            app.merke(|c| while c.neue_gruppe().is_some() {});
+            app.fuelle_liste();
+        } else if ansicht == "oben" {
+            app.waehle(Auswahl::Gruppe(0));
+            app.benenne_oben();
         } else if ansicht == "gruppe" {
             app.waehle(Auswahl::Gruppe(0));
         } else if ansicht == "ohnemenue" {

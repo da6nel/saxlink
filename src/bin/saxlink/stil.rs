@@ -231,6 +231,11 @@ listview header { background-color: transparent; padding: 0; border: none; }
 .sternmenue button.entfernen { color: #a8420f; }
 .sternmenue separator { background-color: #e3e3e8; min-height: 1px; margin: 4px 0; }
 
+.menue button.neue-gruppe { color: #0b6f8f; }
+button.titel-stift { background-color: transparent; color: #6e6e73; border-radius: 7px; min-width: 14px; min-height: 14px; padding: 4px; }
+button.titel-stift:hover { background-color: #dcdce2; color: #1d1d1f; }
+entry.titel-feld { font-size: 16px; font-weight: 600; min-height: 24px; padding: 0 9px; margin: -4px 0 -1px -10px; border-radius: 8px; }
+
 button.speicher { background-color: #f5f5f7; border: 1px solid #e3e3e8; border-radius: 11px; padding: 4px 10px 5px 11px; min-height: 37px; letter-spacing: 0; }
 button.speicher:hover { background-color: #ececf0; }
 .sp-ruf { font-size: 15px; font-weight: 400; }
@@ -264,7 +269,9 @@ window.belegen { background-color: #f5f5f7; }
 .vs-ruf { font-size: 15px; }
 .vs-besetzt { color: #a8420f; }
 
-entry.rufzeichen { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 25px; letter-spacing: 0.8px; min-height: 48px; border-radius: 12px; padding: 0 15px; }
+entry.rufzeichen { font-family: "DA6NEL Mono", "Consolas", monospace; font-size: 25px; letter-spacing: 0.8px; min-height: 48px; border-radius: 12px; padding: 0 42px 0 15px; }
+button.rundknopf.feld-leeren { margin-right: 12px; background-color: #dcdce2; color: #4a4a50; }
+button.rundknopf.feld-leeren:hover { background-color: #c9c9d1; }
 .assist-ruf { font-size: 28px; font-weight: 300; }
 .assist-name { font-size: 16px; font-weight: 500; }
 .assist-wert { font-size: 17px; }

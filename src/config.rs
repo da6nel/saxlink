@@ -226,7 +226,9 @@ pub struct Speicher {
     pub ort: String,
 }
 
+/// So viele leere Gruppen gibt es am Anfang, und so viele höchstens.
 pub const GRUPPEN: usize = 4;
+pub const GRUPPEN_MAX: usize = 12;
 pub const SPEICHER: usize = 4;
 
 /// Der Testkanal von EchoLink: Er spielt zurück, was man sagt.
@@ -320,6 +322,9 @@ pub struct Config {
     pub echotest_gemerkt: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gruppen: Vec<Gruppe>,
+    /// Alle Gruppen sind gelöscht; ohne das stünden die ersten vier wieder da.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gruppen_weg: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub speicher: Vec<Speicher>,
 }
@@ -360,6 +365,7 @@ impl Config {
             ton_senden: true,
             echotest_gemerkt: true,
             gruppen: Vec::new(),
+            gruppen_weg: false,
             speicher: Vec::new(),
         }
     }
@@ -375,6 +381,41 @@ impl Config {
         true
     }
 
+    pub fn gruppenzahl(&self) -> usize {
+        if self.gruppen.is_empty() && !self.gruppen_weg { GRUPPEN } else { self.gruppen.len() }
+    }
+
+    /// Legt die vorgegebenen Gruppen an, sobald es etwas zu speichern gibt.
+    fn lege_gruppen_an(&mut self) {
+        self.gruppen.resize(self.gruppenzahl(), Gruppe::default());
+    }
+
+    /// Hängt eine Gruppe mit dem ersten freien Namen an; None, wenn es schon zwölf sind.
+    pub fn neue_gruppe(&mut self) -> Option<usize> {
+        self.lege_gruppen_an();
+        let n = self.gruppen.len();
+        if n >= GRUPPEN_MAX {
+            return None;
+        }
+        let namen: Vec<String> = (0..n).map(|i| self.gruppenname(i)).collect();
+        let name = (n + 1..).map(|i| format!("Gruppe {i}")).find(|x| !namen.contains(x)).unwrap_or_default();
+        self.gruppen.push(Gruppe { name, rufe: Vec::new() });
+        self.gruppen_weg = false;
+        Some(n)
+    }
+
+    /// Die Stationen darin bleiben Favoriten.
+    pub fn loesche_gruppe(&mut self, i: usize) {
+        self.lege_gruppen_an();
+        if i < self.gruppen.len() {
+            // ohne eigenen Namen hieße eine Gruppe sonst nach dem Nachrücken anders
+            let namen: Vec<String> = (0..self.gruppen.len()).map(|i| self.gruppenname(i)).collect();
+            self.gruppen.iter_mut().zip(namen).for_each(|(g, n)| g.name = n);
+            self.gruppen.remove(i);
+            self.gruppen_weg = self.gruppen.is_empty();
+        }
+    }
+
     pub fn gruppenname(&self, i: usize) -> String {
         self.gruppen.get(i).map(|g| g.name.trim()).filter(|n| !n.is_empty()).map_or_else(|| format!("Gruppe {}", i + 1), str::to_string)
     }
@@ -384,7 +425,10 @@ impl Config {
     }
 
     pub fn benenne_gruppe(&mut self, i: usize, name: &str) {
-        self.gruppen.resize(GRUPPEN.max(self.gruppen.len()), Gruppe::default());
+        self.lege_gruppen_an();
+        if i >= self.gruppen.len() {
+            return;
+        }
         let name = name.trim();
         // der vorgegebene Name wird nicht gespeichert
         self.gruppen[i].name = if name == format!("Gruppe {}", i + 1) { String::new() } else { name.chars().take(24).collect() };
@@ -397,8 +441,10 @@ impl Config {
         }
         self.aus_gruppen(ruf);
         if let Some(i) = gruppe {
-            self.gruppen.resize(GRUPPEN.max(self.gruppen.len()), Gruppe::default());
-            self.gruppen[i].rufe.push(ruf.to_string());
+            self.lege_gruppen_an();
+            if let Some(g) = self.gruppen.get_mut(i) {
+                g.rufe.push(ruf.to_string());
+            }
         }
     }
 
@@ -580,6 +626,34 @@ mod tests {
         c.setze_speicher(2, Speicher { ruf: "DB0FBG-R".into(), ..Default::default() });
         let d: Config = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
         assert_eq!((d.gruppen, d.speicher.len()), (c.gruppen, 4));
+    }
+
+    #[test]
+    fn gruppen_anlegen_und_loeschen() {
+        let mut c = Config::blank();
+        c.favorites = vec!["A".into()];
+        assert_eq!(c.gruppenzahl(), 4);
+        assert_eq!((c.neue_gruppe(), c.gruppenname(4)), (Some(4), "Gruppe 5".into()));
+        c.setze_gruppe("A", Some(2));
+        c.loesche_gruppe(0);
+        // die anderen behalten Namen und Stationen
+        assert_eq!((c.gruppenname(0), c.gruppe_von("A"), c.gruppenname(1)), ("Gruppe 2".into(), Some(1), "Gruppe 3".into()));
+        assert_eq!((c.neue_gruppe(), c.gruppenname(4)), (Some(4), "Gruppe 6".into()));
+        while c.neue_gruppe().is_some() {}
+        assert_eq!(c.gruppenzahl(), GRUPPEN_MAX);
+        let mut namen: Vec<String> = (0..GRUPPEN_MAX).map(|i| c.gruppenname(i)).collect();
+        namen.sort();
+        namen.dedup();
+        assert_eq!(namen.len(), GRUPPEN_MAX);
+        c.loesche_gruppe(1);
+        assert_eq!((c.gruppe_von("A"), c.favorites.len()), (None, 1));
+        (0..GRUPPEN_MAX).for_each(|_| c.loesche_gruppe(0));
+        // auch nach dem Neustart keine, bis er wieder eine anlegt
+        let mut d: Config = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(d.gruppenzahl(), 0);
+        d.setze_gruppe("A", Some(0));
+        d.benenne_gruppe(0, "X");
+        assert_eq!((d.gruppenzahl(), d.neue_gruppe(), d.gruppenzahl()), (0, Some(0), 1));
     }
 
     #[test]
