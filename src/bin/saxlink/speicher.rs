@@ -60,6 +60,9 @@ pub fn neu(druck: impl Fn(usize) + 'static, belegen: impl Fn(usize) + 'static) -
             unten.set_hexpand(true);
             // Platz für den Stift, der als eigener Knopf darüber liegt
             unten.set_margin_end(17);
+            // zwei Schriften, eine Schriftlinie
+            nr.set_valign(gtk::Align::BaselineFill);
+            unten.set_valign(gtk::Align::BaselineFill);
             u.append(&nr);
             u.append(&unten);
             k.append(&u);

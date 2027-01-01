@@ -120,7 +120,7 @@ pub fn pagina(
     topo.append(&titulo);
     topo.append(&nova);
     raiz.append(&topo);
-    let nota = gtk::Label::new(Some(t("ag_note")));
+    let nota = crate::stil::label(t("ag_note"), &[]);
     nota.set_xalign(0.0);
     nota.set_wrap(true);
     nota.add_css_class("dim-label");
