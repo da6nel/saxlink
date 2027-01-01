@@ -13,7 +13,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           mkdir p | Out-Null
-          gh run download 52967998589 -R $env:GITHUB_REPOSITORY -n SAXLINK-Test-Windows -D p/test
+          gh run download 53139857453 -R $env:GITHUB_REPOSITORY -n SAXLINK-Test-Windows -D p/test
           gh release download v1.0.0 -R $env:GITHUB_REPOSITORY -p '*Windows-Setup.exe' -D p/v1
           $m = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1).FullName
           if (-not $m) { $m = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
