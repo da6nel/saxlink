@@ -17,7 +17,16 @@ Die Dateien mit „Quelltext“ und „Quellen“ brauchst du nicht. Sie liegen 
 **Windows und Mac warnen beim ersten Start,** weil SAXLINK nicht kostenpflichtig signiert ist. Windows: „Weitere
 Informationen“, dann „Trotzdem ausführen“. Mac: Systemeinstellungen, „Datenschutz & Sicherheit“, „Dennoch öffnen“.
 
-Unter Windows ist SAXLINK am weitesten erprobt, Linux und Mac sind neu dabei. Rückmeldungen bitte unter
+## Was SAXLINK kann
+
+- **QSO-ASSIST:** Name, QTH, Entfernung, Foto und frühere QSOs zu jedem Rufzeichen, loggen mit einem Klick
+- **Vier Speichertasten:** mit einem Klick oder F1 bis F4 zur Lieblingsstation
+- **Favoriten in bis zu zwölf Gruppen**, mit der Maus geordnet
+- **Klang:** Equalizer mit zehn Bändern, Boost, Echo und eigener Rogerpiep
+- **Stationen:** nach Land, Europa und weltweit, mit der Zahl der verbundenen Stationen
+- **Logbuch** mit Ausgabe als ADIF, Alarme und Erinnerungen an feste Runden
+
+Unter Windows ist SAXLINK am weitesten erprobt. Rückmeldungen bitte unter
 [Issues](https://github.com/da6nel/saxlink/issues).
 
 [Anleitung](https://github.com/da6nel/saxlink/blob/main/ANLEITUNG.md) ·
