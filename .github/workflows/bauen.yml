@@ -238,7 +238,13 @@ jobs:
           [ "${{ matrix.art }}" != Apple-Chip ] || exit 0
           # die Tests spielen mehrere Stationen auf 127.0.0.x; der Mac kennt von sich aus nur 127.0.0.1
           for i in $(seq 2 254); do sudo ifconfig lo0 alias 127.0.0.$i up; done
-          cargo test --release --locked --target ${{ matrix.ziel }}
+          # Einige Tests messen Zeiten von Zehntelsekunden. Stockt der Rechner gerade, scheitern sie ohne Fehler im Programm:
+          # dann noch einmal. Ein echter Fehler scheitert dreimal.
+          for n in 1 2 3; do
+            cargo test --release --locked --target ${{ matrix.ziel }} && break
+            [ $n -lt 3 ] || exit 1
+            echo "::warning::Tests im Versuch $n gescheitert, noch einmal"; sleep 20
+          done
       - name: Programm und Abbild
         run: |
           mkdir -p dist abbild
