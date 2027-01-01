@@ -57,6 +57,9 @@ Handy. EchoLink erlaubt das nicht.
 ![Das Hauptfenster](docs/bilder/hauptfenster.png)
 
 - **Verbinden:** Station anklicken und bestätigen. Beenden mit TRENNEN unter der Sprechtaste.
+- **Speichertasten M1 bis M4:** Ein Klick oder F1 bis F4 ruft die Station auf der Taste. Der Stift rechts unten öffnet das
+  Fenster zum Belegen: Station suchen, auf Wunsch eine eigene Beschriftung, ÜBERNEHMEN. LEEREN macht die Taste wieder frei.
+  Der Punkt ist petrol bei frei, orange bei besetzt und grau, wenn die Station nicht online ist.
 - **Sprechen:** SPRECHEN gedrückt halten oder die Leertaste. Ein kurzer Ton, den nur du hörst, bestätigt das Drücken.
 - **EINRASTEN:** einmal drücken startet, noch einmal beendet. Nach drei Minuten endet jeder Durchgang von selbst.
 - **AUFNEHMEN** speichert das QSO im Ordner Musik unter `SaxLink`. Frag die anderen vorher, siehe
@@ -73,9 +76,24 @@ Handy. EchoLink erlaubt das nicht.
 
 - Links wählst du die **REGION**: dein Land, Europa, alle Länder oder weltweit, jeweils nach Relais, Links und Nutzern.
 - Die Zahl neben dem Personen-Symbol sagt, wie viele Stationen dort gerade verbunden sind. Nicht jede Station teilt sie mit.
-- Der Stern macht eine Station zum Favoriten. Ein Rechtsklick bietet auch einen Alarm, wenn sie kommt, geht oder frei wird.
+- Der Stern macht eine Station zum Favoriten. Ein Rechtsklick auf die Station bietet auch einen Alarm, wenn sie kommt, geht oder frei wird.
 - **Runden:** feste Termine eintragen, SAXLINK erinnert dich vorher und zum Beginn.
-- Das Minus neben REGION blendet das Menü aus, SEITENLEISTE oben die rechte Leiste.
+- Das Minus neben REGION blendet das Menü aus, das Minus neben der Überschrift die Stationsliste, SEITENLEISTE oben die
+  rechte Leiste. Mit Plus holst du Menü und Liste zurück.
+
+### Favoriten in Gruppen
+
+![Favoriten, nach Gruppen geordnet](docs/bilder/gruppen.png)
+
+Unter Favoriten stehen vier leere Gruppen bereit, bis zu zwölf sind möglich.
+
+- **Füllen:** Station mit der Maus links auf die Gruppe ziehen. Oder auf den Stern eines Favoriten klicken und die Gruppe
+  wählen. Jede Station liegt in höchstens einer Gruppe.
+- **Umbenennen:** Doppelklick auf den Namen im Menü, oder Gruppe öffnen und auf den Stift neben der Überschrift klicken.
+- **Neue Gruppe:** auf **+ Neue Gruppe** klicken und gleich den Namen eintippen.
+- **Löschen:** Rechtsklick auf die Gruppe. Die Stationen darin bleiben Favoriten.
+- **Reihenfolge:** In den Favoriten eine Station an den sechs Punkten anfassen und verschieben.
+- **Entfernen:** Klick auf den Stern, dann **Aus Favoriten entfernen**.
 
 ## QSO-ASSIST und Logbuch
 
@@ -83,6 +101,9 @@ Handy. EchoLink erlaubt das nicht.
    ab der Stufe XML heraus.
 2. Rufzeichen eingeben und Enter, oder eines der Rufzeichen „Auf der Station“ anklicken.
 3. **QSO LOGGEN** speichert das QSO auf deinem Rechner. Mit Häkchen und API-Schlüssel geht es auch ins QRZ-Logbuch.
+
+Das **Kreuz** im Feld leert Rufzeichen und Ansicht für das nächste QSO. Ginge dabei ein nicht geloggtes QSO verloren, fragt
+SAXLINK nach: LOGGEN oder VERWERFEN.
 
 Das Logbuch liegt links unter MEINE und lässt sich als ADIF ausgeben. Die Karte STANDORT blendest du mit Minus und Plus aus
 und ein.

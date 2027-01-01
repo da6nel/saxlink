@@ -9,7 +9,7 @@
 <a href="https://www.paypal.com/paypalme/dgappel"><b>SPENDEN</b></a>
 </p>
 
-![Das Hauptfenster: links Regionen und Stationen, in der Mitte die Sprechtaste, rechts der QSO-Assistent](docs/bilder/hauptfenster.png)
+![Das Hauptfenster: links Regionen und Stationen, in der Mitte Sprechtaste und Speichertasten, rechts der QSO-Assistent](docs/bilder/hauptfenster.png)
 
 SAXLINK verbindet dich über das EchoLink-Netz mit Relais, Links, Konferenzen und Funkamateuren in aller Welt. Ein helles,
 aufgeräumtes Fenster, eine große Sprechtaste, und alles Weitere nur dann, wenn du es brauchst.
@@ -28,9 +28,27 @@ erinnert dich an eure früheren QSOs samt Notiz.
 
 - Karte mit dem Standort der Gegenstation
 - QSO mit einem Klick loggen, auf Wunsch auch ins QRZ-Logbuch
+- ein Klick auf das Kreuz macht alles frei für das nächste Rufzeichen; ist das QSO noch nicht geloggt, fragt SAXLINK nach
 - Logbuch als ADIF ausgeben
 
 Für die vollen Daten und das QRZ-Logbuch verlangt QRZ.com ein eigenes Abo ab der Stufe XML.
+
+<br clear="both">
+
+### Mit einem Klick zur Lieblingsstation
+
+![Vier Speichertasten: verbunden, besetzt, frei und noch nicht belegt](docs/bilder/speicher.png)
+
+Vier **Speichertasten** liegen direkt unter der Sprechtaste, auch erreichbar mit **F1 bis F4**. Der Punkt zeigt, ob die
+Station frei, besetzt oder nicht online ist. Ein Klick auf den Stift, und du legst fest, was auf der Taste liegt.
+
+### Favoriten, wie du sie brauchst
+
+<img src="docs/bilder/gruppen.png" width="400" align="right" alt="Favoriten in den Gruppen Sachsen und Konferenzen">
+
+- bis zu **zwölf Gruppen** mit eigenen Namen, zum Beispiel nach Bundesland, Ortsverband oder Runde
+- Stationen mit der Maus in eine Gruppe ziehen und in die Reihenfolge bringen, die dir passt
+- auch Favoriten, die gerade nicht online sind, bleiben sichtbar
 
 <br clear="both">
 
@@ -52,7 +70,8 @@ Für die vollen Daten und das QRZ-Logbuch verlangt QRZ.com ein eigenes Abo ab de
 - sortiert nach deinem Land, Europa, allen Ländern oder weltweit
 - getrennt nach Relais, Links, Konferenzen und Nutzern
 - zeigt, **wie viele Stationen dort gerade verbunden sind**, wenn die Station es mitteilt
-- Favoriten, Alarme und Erinnerungen an feste Runden
+- Alarme und Erinnerungen an feste Runden
+- Menü und Stationsliste lassen sich ausblenden, wenn du den Platz brauchst
 
 <br clear="both">
 
@@ -75,7 +94,7 @@ Alle Dateien liegen bei der [neuesten Version](https://github.com/da6nel/saxlink
 | System | Datei | Voraussetzung |
 |---|---|---|
 | **Windows** | `…-Windows-Setup.exe` | Windows 10 oder 11, 64 Bit |
-| **Mac mit Apple-Chip** (M1 und neuer) | `…-Mac-Apple-Chip.dmg` | macOS 12 oder neuer |
+| **Mac mit Apple-Chip** (M1 und neuer) | folgt | wird noch auf echten Geräten erprobt |
 | **Mac mit Intel-Prozessor** | `…-Mac-Intel.dmg` | macOS 12 oder neuer |
 | **Ubuntu, Mint, Debian** | `…-Linux-Ubuntu-Debian-Mint.deb` | Ubuntu 24.04, Mint 22, Debian 13 oder neuer, 64 Bit (x86) |
 | **andere Linux-Systeme** | `…-Linux.flatpak` | Flatpak, 64 Bit (x86) |
@@ -84,8 +103,7 @@ Windows und Mac warnen beim ersten Start, weil SAXLINK nicht kostenpflichtig sig
 steht in der [Anleitung](ANLEITUNG.md#installieren). Ob deine Datei unverändert angekommen ist, prüfst du mit
 `…-Pruefsummen-SHA256.txt`.
 
-SAXLINK ist unter Windows am weitesten erprobt. Linux und Mac sind neu dabei. Klappt dort etwas nicht, schreib es bitte
-unter [Issues](https://github.com/da6nel/saxlink/issues).
+SAXLINK ist unter Windows am weitesten erprobt. Klappt unter Linux oder am Mac etwas nicht, schreib es bitte unter [Issues](https://github.com/da6nel/saxlink/issues).
 
 ## Unterstützen
 

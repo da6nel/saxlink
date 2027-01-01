@@ -8,4 +8,4 @@ for z in open("docs/veroeffentlichung.md", encoding="utf-8").read().replace("@VE
     if not m or m[1] in da:
         print(z)
     elif z.startswith("|"):
-        print(z.split("|")[1].join(["|", "| folgt in Kürze |"]))
+        print(z.split("|")[1].join(["|", "| folgt |"]))
